@@ -47,6 +47,8 @@ BEAST2, Tracer, TempEst, FigTree are installed outside conda (Java).
 Search and summarise; don't read large files whole. `rg`, `fd`, `jq`, `mlr` are
 on PATH (Homebrew) and `seqkit` is in the env. If one is missing, say so rather
 than falling back to `cat`.
+`rg` miscounts on this Mac: use it to find things, and `grep` or the project
+loader for any number.
 - Snakefile (~700 lines): `rg -n '^rule ' src/wildphylo/workflow/Snakefile`, then read the rule.
 - DECISIONS.md (~650 lines): `rg -n '^## DR-' docs/DECISIONS.md`, then read the one DR.
 - Build audit files: `jq` on `provenance.json` / `checks.json`; `mlr --itsv` on QC TSVs.
