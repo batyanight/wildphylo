@@ -845,3 +845,69 @@ not look wrong: it will look like a tidy line with a plausible rate.
 If the question becomes continental, Madariaga moves to the ingroup and this
 record is superseded rather than amended, because the clock, the trait states
 and the subsampling strata all change with it.
+
+---
+
+## DR-015 — `hosts.wild_groups` has no default: an absent key is an error, an empty list means empty
+
+**Status:** accepted
+**Applies to:** `hosts.wild_groups`, `wildphylo beast subsample`, `wildphylo config validate`
+
+### Decision
+
+`beast subsample` no longer carries a default wild-group set. The module-level
+`DEFAULT_WILD_GROUPS` constant (CDV's eight carnivore groups) is deleted. A
+config that omits `hosts.wild_groups` is a usage error, and an explicit empty
+list means no host group counts as wildlife. `validate()` warns in both cases.
+
+### Why
+
+The constant existed as a fallback "when no config is given", and the code
+around it already said in a comment that the set MUST come from config because
+CDV's carnivore range is wrong for a pathogen of ruminants or rodents. The
+fallback was then reached by a route the comment did not anticipate: the test
+was `if configured:`, so an empty list read as unset, and
+`config/pathogen/_template.yaml` ships `wild_groups: []`. Every pathogen
+started from the template therefore inherited CDV's wild groups, and the only
+sign was one line of stdout listing them.
+
+What that costs a build: `stratified_sample` orders strata so wild groups are
+kept first, and `summarise` reports the wild tip count. For a ruminant or
+rodent pathogen, none of the real wild groups match CDV's names, so the
+wild-first prioritisation silently inverts (every genuinely wild host sorts as
+domestic) and the reported wild count is zero while the log names eight wild
+groups. The subsample that reaches BEAST is then not the one the config asked
+for, and nothing fails.
+
+This is the repository's first rule, that nothing pathogen-specific lives in
+code, violated by the repository itself. A default that is correct for exactly
+one pathogen is pathogen-specific data wearing a default's clothes.
+
+### Cost of the alternative
+
+Keeping a default and fixing only the empty-list test would leave the same trap
+for a config that omits the key, which is the more likely mistake once the
+template's comment is read as advisory. Defaulting to the empty set instead of
+erroring was the other option considered and rejected: silence would make the
+wild-first prioritisation a no-op without saying so, which is the failure this
+record is about. An error names the config and the key.
+
+A real cost is accepted: any caller of `beast subsample --config` with a config
+that omits the key now exits 2 where it previously ran. Every shipped and
+fixture config declares `wild_groups`, so nothing in the repository changes
+behaviour, but an analysis config in a pathogen repo that omits it will stop
+until the key is added. That is the intended outcome.
+
+### Pitfall
+
+The validator's warning cannot fire on `_template.yaml` itself, because
+`config validate` skips the template by design. It fires on a copy of it, which
+is where it matters, and that path is what the test exercises. Do not read a
+clean `config validate` of the template as evidence the check works.
+
+### How to revisit
+
+If a pathogen genuinely has no wild host groups, `wild_groups: []` is the
+correct and now meaningful way to say so, and no revisit is needed. Re-open
+this record only if a default set can be derived from the host table itself
+rather than hardcoded, which would remove the key's required status.

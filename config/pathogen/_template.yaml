@@ -79,6 +79,11 @@ hosts:
   # Put SPECIFIC patterns above GENERAL ones -- the dry run will tell you
   # which rules are shadowed and therefore dead.
   table: config/host_groups.tsv
+  # REQUIRED, and there is no default. List the host groups that count as
+  # wildlife for this pathogen; subsampling keeps them first. Leave it as an
+  # empty list only if the pathogen genuinely has no wild host groups, which
+  # makes the wild-first prioritisation a no-op. `beast subsample` refuses a
+  # config that omits the key.
   wild_groups: []
   reservoir_candidates: []
   min_group_size: 5

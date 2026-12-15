@@ -321,11 +321,29 @@ def _finish(
     else:
         errors.append(f"hosts.table not found: {table_path}")
 
+    # An absent or empty wild_groups is reported here because `beast subsample`
+    # refuses an absent key outright and treats an empty list as empty. The
+    # template ships `wild_groups: []`, so a config derived from it reaches
+    # subsampling with no wild host groups and the wild-first prioritisation
+    # silently does nothing.
+    if "wild_groups" not in h:
+        warnings.append(
+            "hosts.wild_groups is not set; `beast subsample` requires it and will "
+            "refuse this config. Declare it, as an empty list if this pathogen "
+            "has no wild host groups"
+        )
+    elif not h["wild_groups"]:
+        warnings.append(
+            "hosts.wild_groups is empty, so no host group counts as wildlife and "
+            "subsampling will not prioritise wild sequences. Set it unless that "
+            "is deliberate"
+        )
+
     if declared_groups:
         warnings.extend(
             f"hosts.wild_groups lists {g!r}, which no rule in the host "
             "table produces; it will never match anything"
-            for g in h.get("wild_groups", [])
+            for g in h.get("wild_groups") or []
             if g not in declared_groups
         )
         warnings.extend(
