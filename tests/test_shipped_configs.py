@@ -65,3 +65,31 @@ def test_build_names_are_url_safe(configs):
     for p in configs:
         bn = yaml.safe_load(p.read_text())["nextstrain"]["build_name"]
         assert re.fullmatch(r"[A-Za-z0-9_-]+", bn), f"{p.name}: build_name {bn!r} is not URL-safe"
+
+
+def _smoke_cfg(repo_root):
+    os.chdir(repo_root)
+    p = repo_root / "config" / "pathogen" / "cdv-smoke.yaml"
+    cfg = yaml.safe_load(p.read_text())
+    cfg["_path"] = str(p)
+    return cfg
+
+
+def test_explicit_null_temporal_on_fail_is_an_error(repo_root):
+    """
+    wildphylo#11. The Snakefile reads on_fail with .get("on_fail", "stop"), which
+    returns None for an explicit null, so a failing locus would go on to BEAST.
+    A null reads as "no policy", so the validator rejects it.
+    """
+    cfg = _smoke_cfg(repo_root)
+    cfg["temporal_signal"]["on_fail"] = None
+    errors, _ = validate(cfg)
+    assert any("temporal_signal.on_fail" in e for e in errors), errors
+
+
+def test_absent_temporal_on_fail_is_not_an_error(repo_root):
+    """A missing key keeps meaning stop."""
+    cfg = _smoke_cfg(repo_root)
+    cfg["temporal_signal"].pop("on_fail", None)
+    errors, _ = validate(cfg)
+    assert not any("temporal_signal.on_fail" in e for e in errors), errors
