@@ -17,6 +17,8 @@ authors:
 # section of README.md. Not listed as an author, because authorship entails
 # accountability that a model cannot hold.
 license: MIT
+version: 0.3.1
+date-released: "2026-12-14"
 repository-code: "https://github.com/batyanight/wildphylo"
 keywords:
   - phylodynamics
