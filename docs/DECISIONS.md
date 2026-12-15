@@ -219,7 +219,7 @@ p = 0.25.
 `preflight.check_trait_states` now computes the rate count before the run and
 warns when it exceeds tips/10.
 
-### Consequence worth noting
+### A consequence that follows
 
 Collapsing can *fix* a thin state rather than merely hiding it: two groups of
 n=2 and n=7 mapped to one state give 9, above `min_group_size`. Thinness is

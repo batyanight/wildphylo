@@ -276,7 +276,7 @@ Two more facts about the test. Replicates always use `date_policy="midpoint"` (b
 | `subsample.seed` | int | S | `DEFAULT_SEED` on the CLI | Snakefile:404; beast.py:431-432 |
 | `subsample.strata` | list | no | not read | Defect list A. The grid is fixed at clade by host group by year bin (beast.py:244-250). GLOSSARY.md states the same grid. |
 
-Defect, fixed in the working tree: the committed GLOSSARY entry for stratum ("host group × country × year bin") disagreed with beast.py:244 ("clade x host group x year-bin"). The uncommitted GLOSSARY.md (line 91) already carries the correction, notes that `subsample.strata` is unread, and adds entries for the whole-genome locus (line 35) and reservoir candidate (line 43). It needs committing.
+Defect, now fixed: the GLOSSARY entry for stratum read "host group x country x year bin", disagreeing with beast.py:244 ("clade x host group x year bin"). GLOSSARY.md now carries the correction, notes that `subsample.strata` is unread, and has entries for the whole-genome locus and reservoir candidate.
 
 ### nextstrain
 
