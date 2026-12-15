@@ -16,6 +16,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 
 from wildphylo import cli
 
@@ -585,6 +586,87 @@ def test_subsample_refuses_an_unparsable_config(curated, tmp_path, caplog):
     )
     assert r.returncode == 2
     assert "unparsable.yaml" in caplog.text
+
+
+def _config_with_wild_groups(tmp_path, value, name):
+    """
+    A copy of the CDV fixture config with hosts.wild_groups set to `value`, or
+    the key removed when `value` is the string "absent". Table paths are made
+    absolute because the copy does not live under the repo, so the config-file
+    ancestor search that resolves a relative path cannot find them.
+    """
+    cfg = yaml.safe_load((ROOT / "tests/fixtures/configs/cdv.yaml").read_text())
+    for section in ("hosts", "references", "exclude"):
+        block = cfg.get(section) or {}
+        for key in ("table", "vaccine_patterns_file"):
+            if block.get(key):
+                block[key] = str(ROOT / block[key])
+    if value == "absent":
+        cfg["hosts"].pop("wild_groups", None)
+    else:
+        cfg["hosts"]["wild_groups"] = value
+    path = tmp_path / name
+    path.write_text(yaml.safe_dump(cfg))
+    return path
+
+
+def test_an_empty_wild_groups_means_empty_not_the_cdv_set(curated, tmp_path):
+    """
+    `_template.yaml` ships `wild_groups: []`. The old code tested the value for
+    truthiness, so an empty list read as "unset" and fell back to a
+    module-level default holding CDV's carnivore range. Every pathogen started
+    from the template therefore inherited CDV's wild groups with nothing said.
+    An empty list must mean empty.
+    """
+    cfg = _config_with_wild_groups(tmp_path, [], "empty_wild.yaml")
+    r = run_cli(
+        *("beast", "subsample", "--mode", "global", "--aln", curated["aln"]),
+        "--metadata",
+        curated["meta"],
+        "--target",
+        "4",
+        "--config",
+        cfg,
+        "--out-aln",
+        tmp_path / "e.fasta",
+        "--out-meta",
+        tmp_path / "e_metadata.tsv",
+    )
+    wild = next(ln for ln in r.stdout.splitlines() if ln.startswith("wild host groups:"))
+    assert "(none)" in wild, wild
+    for cdv_group in ("wild_felid", "procyonid", "mustelid", "ursid"):
+        assert cdv_group not in wild, f"CDV's {cdv_group} leaked into an empty wild_groups"
+
+
+def test_subsample_refuses_a_config_without_wild_groups(curated, tmp_path, caplog):
+    """
+    There is no default wild-group set any more, so an absent key cannot be
+    silently filled. It is a usage error naming the config, not a run that
+    quietly treats every wild host as domestic.
+    """
+    caplog.set_level(logging.ERROR, logger="wildphylo")
+    cfg = _config_with_wild_groups(tmp_path, "absent", "no_wild.yaml")
+    r = run_cli(
+        *("beast", "subsample", "--mode", "global", "--aln", curated["aln"], "--config", cfg)
+    )
+    assert r.returncode == 2
+    assert "wild_groups" in caplog.text
+
+
+def test_validate_warns_when_wild_groups_is_absent_or_empty(tmp_path):
+    """
+    The validator half. `wildphylo config validate` should say so before a run
+    reaches subsampling, since the template ships an empty list.
+    """
+    from wildphylo import config as cfgmod
+
+    absent = cfgmod.load(str(_config_with_wild_groups(tmp_path, "absent", "a.yaml")))
+    _, warnings = cfgmod.validate(absent)
+    assert any("wild_groups is not set" in w for w in warnings), warnings
+
+    empty = cfgmod.load(str(_config_with_wild_groups(tmp_path, [], "b.yaml")))
+    _, warnings = cfgmod.validate(empty)
+    assert any("wild_groups is empty" in w for w in warnings), warnings
 
 
 def test_qc_refuses_an_unparsable_config(curated, tmp_path, caplog):
