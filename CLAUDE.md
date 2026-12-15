@@ -16,6 +16,10 @@ Read before changing anything:
   a DR entry: what, why, the cost of the alternative, how to revisit per dataset.
 - `docs/NEXTSTRAIN.md`: this repo is the pipeline; per-pathogen Nextstrain
   repos consume it.
+- `docs/PLAN-nextstrain-alignment.md`: proposed alignment with Nextstrain's
+  repository conventions (workflow directories, changelog, pre-commit,
+  releases), and which parts are deliberate deviations. Sources with URLs:
+  `docs/research/nextstrain-conventions.md`.
 
 ## Layout
 - `src/wildphylo/workflow/Snakefile`: the DAG
