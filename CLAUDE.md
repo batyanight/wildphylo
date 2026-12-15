@@ -20,6 +20,10 @@ Read before changing anything:
   contracts, and which invariants nothing enforces yet.
 - `docs/SPEC-config.md`: the pathogen config contract, key by key, including
   the keys the template documents that no code reads.
+- `docs/PLAN-nextstrain-alignment.md`: proposed alignment with Nextstrain's
+  repository conventions (workflow directories, changelog, pre-commit,
+  releases), and which parts are deliberate deviations. Sources with URLs:
+  `docs/research/nextstrain-conventions.md`.
 
 ## Layout
 - `src/wildphylo/workflow/Snakefile`: the DAG

@@ -125,21 +125,6 @@ def write_fasta(path: Path, seqs: dict[str, str], width: int = 60) -> None:
 #   3. one representative per identical-sequence set
 # =========================================================================== #
 
-# Fallback wild groups when no config is given. The pathogen config's
-# hosts.wild_groups overrides this: the set below is CDV's carnivore range and
-# means nothing for a pathogen of ruminants or rodents.
-DEFAULT_WILD_GROUPS = frozenset(
-    {
-        "wild_felid",
-        "wild_canid",
-        "mustelid",
-        "procyonid",
-        "pinniped",
-        "ursid",
-        "ailurid",
-        "viverrid",
-    }
-)
 
 PRECISION_RANK = {"day": 0, "month": 1, "range": 2, "year": 3, "unknown": 4, "none": 5}
 
@@ -412,16 +397,28 @@ def subsample(args: argparse.Namespace) -> int:
         return 1
 
     seqs = read_fasta(args.aln)
-    # Config first, command line wins. The wild-group set in particular MUST
-    # come from config: the module default is CDV's carnivore range and is
-    # simply wrong for a pathogen of ruminants or rodents, where it would
-    # silently classify every wild host as domestic.
-    wild_groups = DEFAULT_WILD_GROUPS
+    # Config first, command line wins. The wild-group set has no default at
+    # all: there was once a module-level fallback holding CDV's carnivore
+    # range, which is simply wrong for a pathogen of ruminants or rodents,
+    # where it silently classifies every wild host as domestic. An absent key
+    # is a usage error and an empty list means empty, because `[]` is what
+    # `_template.yaml` ships and treating it as "unset" is how the CDV set
+    # leaked into other pathogens.
+    wild_groups: frozenset[str] = frozenset()
     if args.config:
         try:
             cfg = load_config(args.config)
-            configured = (cfg.get("hosts") or {}).get("wild_groups")
-            if configured:
+            hosts_cfg = cfg.get("hosts") or {}
+            if "wild_groups" not in hosts_cfg:
+                return fail(
+                    UsageError(
+                        f"{args.config} does not set hosts.wild_groups. "
+                        "Declare it, as an empty list if this pathogen has no "
+                        "wild host groups; there is no default."
+                    )
+                )
+            configured = hosts_cfg["wild_groups"]
+            if configured is not None:
                 wild_groups = frozenset(configured)
             sub_cfg = cfg.get("subsample", {})
             if args.target is None and "target_tips" in sub_cfg:

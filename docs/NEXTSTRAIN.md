@@ -8,6 +8,14 @@ from the URL.
 
 This is what to decide before that happens rather than after.
 
+This file is about managing datasets and URLs. For repository *structure* (what
+Nextstrain's pathogen-repo-guide prescribes, where wildphylo departs from it,
+and in what order to adopt it), see `docs/PLAN-nextstrain-alignment.md`, with
+cited sources in `docs/research/nextstrain-conventions.md`. The filename-to-URL
+rules in §2 below are confirmed there against the current community-builds
+documentation, with one addition: a repo whose default branch is `main` serves
+only at `.../<repo>@main`, not at the bare repo URL.
+
 ---
 
 ## 1. The single most important decision: one repo per pathogen
