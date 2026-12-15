@@ -199,7 +199,7 @@ do what the config said. Only the operator-tuning report gave it away.
 ### Decision
 
 The collapse from host groups to trait states is an explicit map in config.
-Groups absent from the map are excluded (`dta_other: null`) or pooled into a
+Groups absent from the map stop the BEAST step (`dta_other: null`; a trait set cannot omit a tip, and `?` would make it ambiguous over every state) or are pooled into a
 named state.
 
 ### Why

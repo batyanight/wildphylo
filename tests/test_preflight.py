@@ -11,6 +11,7 @@ from wildphylo.preflight import (
     check_clock_prior,
     check_convergence,
     check_curation,
+    check_expected_lineages,
     check_fetch,
     check_trait_states,
 )
@@ -120,10 +121,37 @@ def test_declared_map_collapses_and_reports_rate_count():
     assert any("5 trait states -> 10" in n for n in c.notes)
 
 
-def test_unmapped_group_is_reported_not_silently_dropped():
-    """ailurid is not in the map and dta_other is null: it must be named."""
+def test_unmapped_group_with_dta_other_null_is_an_error():
+    """ailurid is not in the map and dta_other is null: the run must stop, naming it.
+
+    A note was not enough: the BEAST step used to enter such tips as ambiguous.
+    """
     c = check_trait_states(CFG, CLADE3)
-    assert any("ailurid" in n for n in c.notes)
+    assert not c.ok
+    assert any("ailurid" in e and "dta_other" in e for e in c.errors)
+
+
+def test_unmapped_group_is_pooled_when_dta_other_is_a_state():
+    cfg = {**CFG, "hosts": {**CFG["hosts"], "dta_other": "wild_canid"}}
+    c = check_trait_states(cfg, CLADE3)
+    assert c.ok
+    assert any("pooled into 'wild_canid'" in n and "ailurid" in n for n in c.notes)
+
+
+def test_expected_lineages_all_named_is_clean():
+    cfg = {"references": {"expected_lineages": ["A", "B"]}}
+    c = check_expected_lineages(cfg, {"A", "B", "C"})
+    assert c.ok and not c.warnings
+
+
+def test_missing_expected_lineage_is_flagged_by_name():
+    cfg = {"references": {"expected_lineages": ["A", "B"]}}
+    c = check_expected_lineages(cfg, {"A"})
+    assert any("B" in w and "expected_lineages" in w for w in c.warnings)
+
+
+def test_no_expected_lineages_declared_is_clean():
+    assert not check_expected_lineages({}, set()).warnings
 
 
 def test_twelve_states_warns_about_rate_count():

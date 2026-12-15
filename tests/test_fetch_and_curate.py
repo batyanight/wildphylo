@@ -494,6 +494,21 @@ def anchored(fixtures, anchor_cfg, tmp_path_factory):
     return {"dir": out, "stderr": r.stderr, "stdout": r.stdout}
 
 
+def test_missing_reference_table_stops_curation(fixtures, tmp_path):
+    """include_as_anchors with no readable table used to warn and leave clades unnamed."""
+    import yaml
+
+    cfg = yaml.safe_load((ROOT / "tests/fixtures/configs/cdv.yaml").read_text())
+    cfg["references"]["table"] = "tests/fixtures/no_such_references.tsv"
+    cfg["references"]["include_as_anchors"] = True
+    p = tmp_path / "missing_refs.yaml"
+    p.write_text(yaml.safe_dump(cfg, sort_keys=False))
+    out = tmp_path / "out"
+    r = run_curate(str(p), fixtures["cdv"], out)
+    assert r.returncode != 0
+    assert "references.table" in r.stderr + r.stdout
+
+
 def _labels(path: Path) -> set[str]:
     return {line[1:].strip() for line in path.read_text().splitlines() if line.startswith(">")}
 

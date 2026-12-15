@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from wildphylo.cli import step
+from wildphylo.preflight import check_expected_lineages
 from wildphylo.stepargs import UsageError, add_build_dir_arguments, fail, resolve
 from wildphylo.temporal import assess
 
@@ -371,4 +372,9 @@ def clades(args: argparse.Namespace) -> int:
     if args.out_json:
         Path(args.out_json).write_text(json.dumps(reports, indent=2))
     _report_clades(rows, args.min_support)
+    if args.config:
+        from wildphylo.config import load
+
+        named = {x for r in rows for x in r["reference_lineages"].split(";") if x}
+        _say(check_expected_lineages(load(args.config), named).render())
     return 0

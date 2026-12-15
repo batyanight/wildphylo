@@ -40,7 +40,7 @@ from wildphylo.newick import (
     label_date,
     node_depths,
 )
-from wildphylo.preflight import check_clock_prior
+from wildphylo.preflight import check_clock_prior, check_trait_states
 from wildphylo.stepargs import UsageError, add_build_dir_arguments, fail, resolve
 
 if TYPE_CHECKING:
@@ -999,11 +999,15 @@ def _discrete_trait(
     afterwards which had been clicked.
 
     ``hosts.dta_states`` maps host group to trait state, so several groups can
-    collapse onto one state. A host group absent from the map has no declared
-    state: it becomes '?', which the codeMap makes ambiguous across all states.
-    Assigning it to a state instead would invent an observation.
+    collapse onto one state. A host group absent from the map is pooled into
+    ``hosts.dta_other`` when that names a state. When it is null the groups are
+    excluded (DR-002), and a BEAST trait set cannot leave a tip out, so this
+    raises ValueError: entering them as '?' would make them ambiguous over every
+    state and shift the root and rate posteriors.
     """
-    state_map = cfg.get("hosts", {}).get("dta_states") or {}
+    hosts_cfg = cfg.get("hosts", {})
+    state_map = hosts_cfg.get("dta_states") or {}
+    other = hosts_cfg.get("dta_other")
     tip_states: dict[str, str] = {}
     unmapped: dict[str, int] = {}
     for k in seqs:
@@ -1011,10 +1015,18 @@ def _discrete_trait(
         st = state_map.get(host) if state_map else host
         if st is None:
             unmapped[host] = unmapped.get(host, 0) + 1
-            st = "?"
+            st = other
+        if st is None:
+            continue
         tip_states[k] = st
+    if unmapped and other is None:
+        raise ValueError(
+            "host groups absent from hosts.dta_states while hosts.dta_other is "
+            f"null: {unmapped}. They would enter the trait analysis as ambiguous "
+            "tips. Map them in hosts.dta_states or set hosts.dta_other to a state name"
+        )
     if unmapped:
-        _say(f"NOTE: host groups with no dta_states mapping, entered as ambiguous: {unmapped}")
+        _say(f"NOTE: host groups with no dta_states mapping, pooled into '{other}': {unmapped}")
 
     observed = sorted({v for v in tip_states.values() if v != "?"})
     declared_all = sorted(set(state_map.values())) if state_map else observed
@@ -1221,6 +1233,14 @@ def _xml(args: argparse.Namespace) -> int:
     trait: dict[str, Any] | None = None
     dt = beast_cfg.get("discrete_trait") or {}
     if dt.get("enabled") and not args.no_trait:
+        if cfg:
+            tchecks = check_trait_states(cfg, hosts)
+            _say(tchecks.render())
+            if not tchecks.ok:
+                raise BeastStepError(
+                    "\nRefusing to write an XML whose trait design is unsound. "
+                    "Resolve this before committing days of compute."
+                )
         try:
             trait = _discrete_trait(cfg, dt, seqs, info, prefix)
         except ValueError as e:

@@ -181,6 +181,46 @@ def test_references_label_clades_when_they_fall_inside(tmp_path):
     assert "Asia-4" not in "".join(labels.values())
 
 
+def _expected_cfg(tmp_path, lineages):
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    cfg = yaml.safe_load((root / "tests/fixtures/configs/cdv.yaml").read_text())
+    cfg["hosts"]["table"] = str(root / "config/host_groups.tsv")
+    cfg["exclude"]["vaccine_patterns_file"] = str(root / "config/vaccine_strains.txt")
+    cfg["references"]["table"] = str(root / "config/lineage_references.tsv")
+    cfg["references"]["expected_lineages"] = lineages
+    p = tmp_path / "exp.yaml"
+    p.write_text(yaml.safe_dump(cfg, sort_keys=False))
+    return p
+
+
+def test_missing_expected_lineage_is_flagged(tmp_path):
+    t = structured_tree(tmp_path / "t.nwk")
+    refs = tmp_path / "refs.tsv"
+    refs.write_text("A000\tAmerica-2\tstrain\tnuc\tsource\n")
+    cfg = _expected_cfg(tmp_path, ["America-2", "Europe"])
+    r = run(
+        t, tmp_path / "c.tsv", "--max-diversity", 0.10, "--min-size", 20,
+        "--references", refs, "--config", cfg,
+    )  # fmt: skip
+    assert r.returncode == 0, r.stderr[-1500:]
+    flagged = r.stdout + r.stderr
+    assert "expected_lineages" in flagged and "Europe" in flagged
+
+
+def test_all_expected_lineages_named_is_not_flagged(tmp_path):
+    t = structured_tree(tmp_path / "t.nwk")
+    refs = tmp_path / "refs.tsv"
+    refs.write_text("A000\tAmerica-2\tstrain\tnuc\ts\nB000\tEurope\tstrain\tnuc\ts\n")
+    cfg = _expected_cfg(tmp_path, ["America-2", "Europe"])
+    r = run(
+        t, tmp_path / "c.tsv", "--max-diversity", 0.10, "--min-size", 20,
+        "--references", refs, "--config", cfg,
+    )  # fmt: skip
+    assert "not named by any clade" not in r.stdout + r.stderr
+
+
 def test_coverage_filter_prunes_tips(tmp_path):
     """
     Ragged coverage makes root-to-tip measure sequence length rather than time.
