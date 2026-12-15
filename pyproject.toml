@@ -1,5 +1,8 @@
 [build-system]
-requires = ["setuptools>=68"]
+# 77 is the floor for PEP 639 (`license` as an SPDX expression plus
+# `license-files`). The old `license = {file = ...}` table form stops being
+# supported on 2027-02-18 and already warns on every build.
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,8 +11,28 @@ version = "0.3.0"
 description = "Config-driven phylodynamics pipeline for wildlife disease"
 readme = "README.md"
 requires-python = ">=3.11"
-license = {file = "LICENSE"}
+license = "MIT"
+license-files = ["LICENSE"]
+# No "License :: OSI Approved :: ..." classifier: PEP 639 replaced those with
+# the SPDX expression above, and setuptools refuses a build that has both.
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
 dependencies = ["biopython>=1.83", "pandas>=2.2", "numpy", "matplotlib", "pyyaml"]
+
+# Without these the PyPI page has no link back to the source, which is the one
+# thing a reader of a scientific package wants most.
+[project.urls]
+Homepage = "https://github.com/batyanight/wildphylo"
+Repository = "https://github.com/batyanight/wildphylo"
+Issues = "https://github.com/batyanight/wildphylo/issues"
+# Add Changelog here once CHANGELOG.md exists (issue #5). Pointing at it now
+# would put a 404 on the PyPI sidebar.
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-cov", "snakemake>=8", "mypy>=1.10", "ruff>=0.16,<0.17"]
