@@ -78,12 +78,15 @@ def gene_label(feature: SeqFeature) -> str:
 def contains_word(needle: str, haystack: str) -> bool:
     """Whether ``needle`` occurs in ``haystack`` not touching a letter or digit.
 
-    Both are expected lower-case. Plain ``in`` finds "h" in "shanghai" and
-    "cdv3" in "cdv37/2015"; this does not. Punctuation, spaces and string ends
-    count as boundaries, so "vaccine" still matches "vaccine-derived" and
-    "H" still matches "(H) gene". The needle is matched literally.
+    Case-insensitive. Plain ``in`` finds "h" in "shanghai" and "cdv3" in
+    "cdv37/2015"; this does not. Punctuation, spaces, underscores and string
+    ends count as boundaries, so "vaccine" still matches "vaccine-derived" and
+    "H" still matches "(H) gene". Letters include non-ASCII ones. The needle is
+    matched literally. A product name with a digit touching it ("Quantum2") is
+    deliberately not a match: the pattern file asks for whole words.
     """
-    return re.search(rf"(?<![a-z0-9]){re.escape(needle)}(?![a-z0-9])", haystack) is not None
+    pattern = rf"(?<![^\W_]){re.escape(needle.lower())}(?![^\W_])"
+    return re.search(pattern, haystack.lower()) is not None
 
 
 def extract_by_annotation(record: SeqRecord, aliases: set[str]) -> tuple[str, str]:

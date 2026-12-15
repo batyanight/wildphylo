@@ -193,3 +193,14 @@ def test_pattern_with_regex_characters_is_literal():
 def test_empty_pattern_never_matches():
     rec = make_record("Canine distemper virus isolate X H gene")
     assert is_vaccine(rec, extract_source_fields(rec), [""]) == (False, "")
+
+
+def test_pattern_touching_a_digit_is_not_a_match():
+    # Documents the whole-word rule: a product name with a digit stuck to it is kept.
+    rec = make_record("Canine distemper virus isolate Quantum2 H gene")
+    assert is_vaccine(rec, extract_source_fields(rec), CDV_PATTERNS) == (False, "")
+
+
+def test_pattern_touching_a_non_ascii_letter_is_not_a_match():
+    rec = make_record("Canine distemper virus isolate équantum/2016 H gene")
+    assert is_vaccine(rec, extract_source_fields(rec), CDV_PATTERNS) == (False, "")
