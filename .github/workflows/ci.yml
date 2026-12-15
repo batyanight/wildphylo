@@ -74,6 +74,17 @@ jobs:
             echo "::endgroup::"
           done
 
+  prose:
+    name: prose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The specs were drafted by agents and arrived narrating their own
+      # process ("I did not reopen those lines") inside documents meant to
+      # describe the pipeline. A fixed syntactic pattern wants a check, not a
+      # rule someone has to remember.
+      - run: ./scripts/check-prose.sh
+
   lint:
     name: lint
     runs-on: ubuntu-latest
