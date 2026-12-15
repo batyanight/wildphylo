@@ -408,3 +408,25 @@ def test_no_tree_and_no_build_dir_is_a_usage_error(tmp_path, caplog):
     code = cli.main(["tree", "clades", "--out-tsv", str(tmp_path / "c.tsv")])
     assert code == 2
     assert "--tree" in caplog.text
+
+
+def test_expected_lineages_skipped_without_references(tmp_path):
+    t = structured_tree(tmp_path / "t.nwk")
+    cfg = _expected_cfg(tmp_path, ["America-2", "Europe"])
+    r = run(t, tmp_path / "c.tsv", "--max-diversity", 0.10, "--min-size", 20, "--config", cfg)
+    out = r.stdout + r.stderr
+    assert r.returncode == 0, out[-1500:]
+    assert "no --references given" in out
+    assert "not named by any clade" not in out
+
+
+def test_bad_config_at_end_of_clades_is_a_usage_error(tmp_path):
+    t = structured_tree(tmp_path / "t.nwk")
+    refs = tmp_path / "refs.tsv"
+    refs.write_text("A000\tAmerica-2\tstrain\tnuc\ts\n")
+    r = run(
+        t, tmp_path / "c.tsv", "--max-diversity", 0.10, "--min-size", 20,
+        "--references", refs, "--config", tmp_path / "missing.yaml",
+    )  # fmt: skip
+    assert r.returncode == 2
+    assert "Traceback" not in r.stdout + r.stderr

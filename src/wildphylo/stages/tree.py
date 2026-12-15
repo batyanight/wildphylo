@@ -372,9 +372,16 @@ def clades(args: argparse.Namespace) -> int:
     if args.out_json:
         Path(args.out_json).write_text(json.dumps(reports, indent=2))
     _report_clades(rows, args.min_support)
-    if args.config:
-        from wildphylo.config import load
+    if args.config and args.references:
+        from wildphylo.config import ConfigError, load
 
+        try:
+            cfg = load(args.config)
+        except ConfigError as e:
+            _say(f"ERROR: {e}")
+            return 2
         named = {x for r in rows for x in r["reference_lineages"].split(";") if x}
-        _say(check_expected_lineages(load(args.config), named).render())
+        _say(check_expected_lineages(cfg, named).render())
+    elif args.config:
+        _say("NOTE: expected_lineages not checked: no --references given")
     return 0

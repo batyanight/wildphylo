@@ -1016,8 +1016,6 @@ def _discrete_trait(
         if st is None:
             unmapped[host] = unmapped.get(host, 0) + 1
             st = other
-        if st is None:
-            continue
         tip_states[k] = st
     if unmapped and other is None:
         raise ValueError(
@@ -1028,7 +1026,7 @@ def _discrete_trait(
     if unmapped:
         _say(f"NOTE: host groups with no dta_states mapping, pooled into '{other}': {unmapped}")
 
-    observed = sorted({v for v in tip_states.values() if v != "?"})
+    observed = sorted(set(tip_states.values()))
     declared_all = sorted(set(state_map.values())) if state_map else observed
     dropped = [s for s in declared_all if s not in observed]
     if dropped:
