@@ -509,8 +509,11 @@ def _finish(
 
     # --- temporal gate ---
     ts = cfg.get("temporal_signal", {})
-    if ts.get("on_fail") not in {"stop", "warn", None}:
-        errors.append("temporal_signal.on_fail must be stop|warn")
+    if "on_fail" in ts and ts["on_fail"] not in {"stop", "warn"}:
+        errors.append(
+            "temporal_signal.on_fail must be stop|warn (omit the key for stop; "
+            "an explicit null is no policy and would let a failing locus through)"
+        )
     if ts.get("on_fail") == "warn":
         warnings.append(
             "temporal_signal.on_fail = warn: a dataset with no clock signal "
