@@ -140,10 +140,12 @@ collaboration.
 
 ## 3. Work, in order
 
-Hygiene first, because it is cheap and does not touch the DAG. Topology before
-the EEEV pathogen repo is created, so that repo is born in the right shape. The
-EEEV build itself (issue #2) is not blocked by any of this and should not wait
-for it.
+Hygiene first, because it is cheap and does not touch the DAG. Then the EEEV
+pathogen repo in the conventional layout, so it is born in the right shape.
+Then the EEEV Q1 extension, which is the only item here that produces a
+scientific result. wildphylo's own workflow split comes last; see open question
+2 for why it is not a prerequisite for anything. The EEEV build itself (issue
+#2) is not blocked by any of this and should not wait for it.
 
 ### Phase 1: the four open issues (days, no DAG change)
 
@@ -229,8 +231,10 @@ description with the pipeline version and config hash, and
 
 ### Phase 3: topology in wildphylo (option B1), as v0.4.0
 
-Only after Phase 1 and the EEEV build's Q2 metadata probe. This is a release's
-worth of work and it moves files the test suite imports.
+Last, and optional in the sense that nothing else waits on it (open question 2).
+What it buys is `nextstrain build ingest` working in this repo and a layout a
+contributor recognises; what it costs is a release's worth of work moving files
+the test suite imports.
 
 1. DR-015: the workflow directory split, the `phylodynamic/` deviation, the
    single-config-per-pathogen deviation, and B1 against B2. Write it first; it
@@ -306,11 +310,28 @@ These have no issues and need none.
 1. Does `nextstrain.org` index community repos from `nextstrain-pathogen.yaml`?
    Unknown (research note §10). It affects whether the EEEV repo's file needs
    full metadata or can stay nearly empty.
-2. Phase 3 before or after the EEEV Q1 extension? Q1 generalises the
-   discrete-trait path past `host_group`, which touches the same rules the split
-   would move. Doing both at once is one large change; doing the split first
-   means Q1 lands in the new layout. Leaning to the split first, but this is a
-   judgement about how much churn the capstone timeline can absorb.
+2. ~~Phase 3 before or after the EEEV Q1 extension?~~ **Resolved 2026-12-14:
+   Q1 first, Phase 3 last.** The overlap this question assumed is not there.
+   Phase 3 moves Snakemake rules and directory layout; Q1's five blockers
+   (`curate` emitting a named trait column, the `division` parser and its
+   county-to-state mapping, the `config.py:392` validator, the `beastxml` trait
+   block, `subsample.strata`) are all in the Python library and the config
+   schema. The only collision is a `lat_longs.tsv` for US divisions landing in
+   `config/` and later moving to `shared/`.
+
+   The correction that matters more: **Phase 2 does not depend on Phase 3.** A
+   pathogen repo's `phylogenetic/Snakefile` can include the packaged Snakefile
+   through `wildphylo.workflow_path()` as it stands, so the conventional layout
+   a reader arrives at needs nothing from wildphylo's internals. That demotes
+   Phase 3 from a prerequisite to the lowest-value item here: what it buys is
+   `nextstrain build ingest` working in this repo, which serves the development
+   loop rather than any reader.
+
+   Order: Phase 1, Phase 2 with the EEEV repo, Q1, Phase 3 when the churn is
+   free. Revisit only if the Q2 metadata probe shows Q1 needs new Snakemake
+   *rules* rather than changes inside existing steps, in which case those rules
+   would be written into a file Phase 3 is about to shatter and the split is
+   cheaper first.
 3. Should `cdv-phylodynamics` get the same treatment? It is parked, and it has a
    published community URL that must keep working. Probably not until it is
    unparked.
