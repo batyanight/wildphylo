@@ -1516,6 +1516,14 @@ def read_temporal(build: Path) -> dict[str, Any] | None:
     return None
 
 
+def _first_regression(report: dict[str, Any]) -> dict[str, Any]:
+    """The first regression of a temporal report, or {} when it has none."""
+    regs = report.get("regressions")
+    if isinstance(regs, list) and regs and isinstance(regs[0], dict):
+        return regs[0]
+    return {}
+
+
 def gate_verdicts(build: Path) -> dict[str, str]:
     """Every gate verdict in a build, keyed by a readable name."""
     out: dict[str, str] = {}
@@ -1632,6 +1640,8 @@ def compare_builds(
     # --- temporal signal ----------------------------------------------------
     t_prev, t_curr = read_temporal(prev), read_temporal(curr)
     if t_prev and t_curr:
+        # `gates temporal` nests the fit under regressions[0].
+        t_prev, t_curr = _first_regression(t_prev), _first_regression(t_curr)
         for key, label, tol in (("r_squared", "R^2", 0.5), ("slope", "clock slope", 0.5)):
             pv, cv = t_prev.get(key), t_curr.get(key)
             if isinstance(pv, (int, float)) and isinstance(cv, (int, float)) and pv:

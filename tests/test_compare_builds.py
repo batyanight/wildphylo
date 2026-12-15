@@ -29,6 +29,14 @@ def mod():
     return gates
 
 
+def real_temporal(verdict, r_squared, slope):
+    """The shape `gates temporal` writes: values nested under regressions[0]."""
+    return {
+        "verdict": verdict,
+        "regressions": [{"rooting": "given", "n": 100, "r_squared": r_squared, "slope": slope}],
+    }
+
+
 def make_build(root, date, accs=None, temporal=None, tmrca=None, gates=None):
     b = root / date
     if accs is not None:
@@ -62,13 +70,13 @@ def test_a_normal_monthly_rebuild_is_clean(mod, tmp_path):
         tmp_path,
         "20260901",
         accs=[f"A{i}" for i in range(100)],
-        temporal={"verdict": "pass", "r_squared": 0.42, "slope": 7.1e-4},
+        temporal=real_temporal("pass", 0.42, 7.1e-4),
     )
     curr = make_build(
         tmp_path,
         "20261001",
         accs=[f"A{i}" for i in range(108)],
-        temporal={"verdict": "pass", "r_squared": 0.43, "slope": 7.2e-4},
+        temporal=real_temporal("pass", 0.43, 7.2e-4),
     )
     c = mod.compare_builds(
         prev, curr, "x", current_auspice=auspice(1965.0), previous_auspice=auspice(1964.6)
@@ -144,13 +152,13 @@ def test_a_gate_verdict_dropping_is_a_regression(mod, tmp_path):
         tmp_path,
         "20260901",
         accs=["A"],
-        temporal={"verdict": "pass", "r_squared": 0.4, "slope": 1e-4},
+        temporal=real_temporal("pass", 0.4, 1e-4),
     )
     curr = make_build(
         tmp_path,
         "20261001",
         accs=["A"],
-        temporal={"verdict": "fail", "r_squared": 0.4, "slope": 1e-4},
+        temporal=real_temporal("fail", 0.4, 1e-4),
     )
     c = mod.compare_builds(prev, curr, "x")
     assert c.verdict == "regression"
@@ -162,13 +170,13 @@ def test_a_gate_verdict_improving_is_not_a_regression(mod, tmp_path):
         tmp_path,
         "20260901",
         accs=["A"],
-        temporal={"verdict": "weak", "r_squared": 0.4, "slope": 1e-4},
+        temporal=real_temporal("weak", 0.4, 1e-4),
     )
     curr = make_build(
         tmp_path,
         "20261001",
         accs=["A"],
-        temporal={"verdict": "pass", "r_squared": 0.4, "slope": 1e-4},
+        temporal=real_temporal("pass", 0.4, 1e-4),
     )
     c = mod.compare_builds(prev, curr, "x")
     assert c.verdict == "ok"
@@ -203,17 +211,28 @@ def test_relative_change_keeps_its_sign(mod, tmp_path):
         tmp_path,
         "20260901",
         accs=["A"],
-        temporal={"verdict": "pass", "r_squared": 0.42, "slope": 1e-4},
+        temporal=real_temporal("pass", 0.42, 1e-4),
     )
     curr = make_build(
         tmp_path,
         "20261001",
         accs=["A"],
-        temporal={"verdict": "pass", "r_squared": 0.11, "slope": 1e-4},
+        temporal=real_temporal("pass", 0.11, 1e-4),
     )
     c = mod.compare_builds(prev, curr, "x")
     r2 = next(f.message for f in c.findings if "R^2" in f.message)
     assert "-74%" in r2
+
+
+def test_temporal_drop_is_read_from_regressions_zero(mod, tmp_path):
+    """
+    wildphylo#12 (first fault). The real report nests R^2 and slope under
+    regressions[0]; reading the top level made the comparison silent.
+    """
+    prev = make_build(tmp_path, "20260901", accs=["A"], temporal=real_temporal("pass", 0.42, 1e-4))
+    curr = make_build(tmp_path, "20261001", accs=["A"], temporal=real_temporal("pass", 0.11, 1e-4))
+    c = mod.compare_builds(prev, curr, "x")
+    assert any(f.level == "warn" and f.area == "temporal" for f in c.findings), c.findings
 
 
 # --- the cases that must NOT be errors ---------------------------------------
@@ -262,13 +281,13 @@ def test_the_ci_invocation_works_without_an_auspice_json(tmp_path):
         root,
         "20260901",
         accs=["A", "B", "C"],
-        temporal={"verdict": "pass", "r_squared": 0.4, "slope": 1e-4},
+        temporal=real_temporal("pass", 0.4, 1e-4),
     )
     make_build(
         root,
         "20261001",
         accs=["A", "B"],
-        temporal={"verdict": "pass", "r_squared": 0.4, "slope": 1e-4},
+        temporal=real_temporal("pass", 0.4, 1e-4),
     )
     out = tmp_path / "r.md"
     rc = cli.main(
