@@ -75,6 +75,17 @@ def gene_label(feature: SeqFeature) -> str:
     return re.sub(r"\s+", " ", label)
 
 
+def contains_word(needle: str, haystack: str) -> bool:
+    """Whether ``needle`` occurs in ``haystack`` not touching a letter or digit.
+
+    Both are expected lower-case. Plain ``in`` finds "h" in "shanghai" and
+    "cdv3" in "cdv37/2015"; this does not. Punctuation, spaces and string ends
+    count as boundaries, so "vaccine" still matches "vaccine-derived" and
+    "H" still matches "(H) gene". The needle is matched literally.
+    """
+    return re.search(rf"(?<![a-z0-9]){re.escape(needle)}(?![a-z0-9])", haystack) is not None
+
+
 def extract_by_annotation(record: SeqRecord, aliases: set[str]) -> tuple[str, str]:
     """Find the first CDS/gene/mat_peptide whose label matches an alias.
 
@@ -152,7 +163,7 @@ def extract_locus(
         return str(record.seq), "segment_qualifier"
 
     desc = record.description.lower()
-    if not any(a in desc for a in aliases):
+    if not any(contains_word(a, desc) for a in aliases):
         return "", ""
 
     expected = locus.get("expected_length")
@@ -171,6 +182,9 @@ def extract_locus(
 
 def is_vaccine(record: SeqRecord, meta: dict[str, str], patterns: list[str]) -> tuple[bool, str]:
     """Whether the record matches a vaccine pattern; returns (flag, matching pattern)."""
+    # /note is where "vaccine-derived" and "Onderstepoort-like" usually sit, on
+    # the source feature or on the CDS. Patterns match whole words only.
+    notes = [str(n) for feat in record.features for n in feat.qualifiers.get("note", [])]
     haystack = " | ".join(
         [
             record.description,
@@ -178,10 +192,11 @@ def is_vaccine(record: SeqRecord, meta: dict[str, str], patterns: list[str]) -> 
             meta.get("strain", ""),
             meta.get("isolate", ""),
             meta.get("host", ""),
+            *notes,
         ]
     ).lower()
     for pat in patterns:
-        if pat and pat in haystack:
+        if pat and contains_word(pat, haystack):
             return True, pat
     return False, ""
 
