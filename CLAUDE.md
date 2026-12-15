@@ -16,6 +16,10 @@ Read before changing anything:
   a DR entry: what, why, the cost of the alternative, how to revisit per dataset.
 - `docs/NEXTSTRAIN.md`: this repo is the pipeline; per-pathogen Nextstrain
   repos consume it.
+- `docs/SPEC-pipeline.md`: what the tool guarantees, the step and gate
+  contracts, and which invariants nothing enforces yet.
+- `docs/SPEC-config.md`: the pathogen config contract, key by key, including
+  the keys the template documents that no code reads.
 - `docs/PLAN-nextstrain-alignment.md`: proposed alignment with Nextstrain's
   repository conventions (workflow directories, changelog, pre-commit,
   releases), and which parts are deliberate deviations. Sources with URLs:
