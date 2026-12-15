@@ -203,3 +203,34 @@ def test_the_workflow_ships_inside_the_package(repo_root):
     assert p.is_file()
     assert p == (repo_root / SNAKEFILE).resolve()
     assert p.read_text().lstrip().startswith("#") or "rule all" in p.read_text()
+
+
+def test_the_version_is_the_same_in_every_place_it_is_written(repo_root):
+    """
+    The version is written by hand in three files, so a release can bump one
+    and miss another. A wheel whose ``__version__`` disagrees with its
+    metadata is the worst of the three outcomes: pip reports one number, the
+    running code reports another, and a build's provenance records the wrong
+    pipeline version with nothing to flag it.
+
+    CITATION.cff is included because the point of that file is to be cited,
+    and a citation naming a version that was never released is not correctable
+    after the fact.
+    """
+    import tomllib
+
+    import wildphylo
+
+    pyproject = tomllib.loads((repo_root / "pyproject.toml").read_text())
+    declared = pyproject["project"]["version"]
+
+    assert wildphylo.__version__ == declared, (
+        f"__init__.py says {wildphylo.__version__}, pyproject.toml says {declared}"
+    )
+
+    citation = (repo_root / "CITATION.cff").read_text()
+    match = re.search(r"^version:\s*(\S+)\s*$", citation, re.MULTILINE)
+    assert match, "CITATION.cff has no version field"
+    assert match.group(1).strip("\"'") == declared, (
+        f"CITATION.cff says {match.group(1)}, pyproject.toml says {declared}"
+    )
