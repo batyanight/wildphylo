@@ -44,6 +44,7 @@ Read before changing anything:
     pytest                                 # -m 'not slow' / 'not needs_tools' to skip heavy tests
     ruff check src/ tests/ && ruff format --check src/ tests/ && mypy
     wildphylo --help                       # every stage and step
+    wildphylo config doctor                # is this env's install sound?
     wildphylo config validate config/pathogen/*.yaml
     snakemake -s src/wildphylo/workflow/Snakefile --configfile config/pathogen/cdv-smoke.yaml --cores 8 -n
 NCBI CLIs are in the env: `esearch | efetch` (Entrez Direct) and `datasets`
