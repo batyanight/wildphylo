@@ -87,7 +87,7 @@ The exit code is not uniformly the verdict. This is the contract as implemented,
 
 - Steps write their reports under the build directory at paths given by the build layout.
 - There is no `checks.json` file. `GLOSSARY.md`, `docs/PLAN-stages.md` and `CLAUDE.md` describe one per step; a grep of `src/` for that name finds nothing.
-- The `Checks` object in `preflight.py` (fields `step`, `errors`, `warnings`, `notes`; `ok` is true when there are no errors) is produced by `check_fetch`, `check_curation`, `check_clock_prior` and `check_convergence`. It is logged by fetch and curate, raised by the BEAST XML step, and persisted in only one place: the `checks` key of `convergence.json`. `check_trait_states` exists and has no caller in `src/`.
+- The `Checks` object in `preflight.py` (fields `step`, `errors`, `warnings`, `notes`; `ok` is true when there are no errors) is produced by `check_fetch`, `check_curation`, `check_clock_prior` and `check_convergence`. It is logged by fetch and curate, raised by the BEAST XML step, and persisted in only one place: the `checks` key of `convergence.json`. `check_trait_states` is called by `beast xml` and refuses a run with unmapped host groups while `hosts.dta_other` is null.
 - Temporal, congruence, trait-signal, drt and compare do not use `Checks`. Each writes its own JSON with its own note field: `notes` (temporal, congruence), `reasons` (trait-signal, drt), `findings` (compare). Review writes no JSON.
 - Consumers that need a one-line reason from a gate (the Auspice description builder, `auspice.gate_summary`) read `reasons[0]` or `checks.errors[0]`, so temporal and congruence contribute an empty note.
 
@@ -286,7 +286,6 @@ DR-013 is accepted and specifies a `locus.whole_genome` form. No file under `src
 ### 7.4 Other
 
 - `validate()`'s early return on a missing section means a config missing several sections reports only the first batch of errors.
-- `check_trait_states` has no caller.
 - `build_comparison` and `gate_verdicts` use a stale trait-signal path (section 4.8).
 
 ## 8. Limitations and open checks

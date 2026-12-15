@@ -294,15 +294,39 @@ def test_thin_rate_support_is_warned_about(tmp_path, mock_aln):
     assert "tips/rate" in out and "decisive BF support" in out
 
 
-def test_unmapped_host_becomes_ambiguous_not_a_state(tmp_path, mock_aln):
-    """A pinniped has no dta_states mapping. It must enter as '?', not as
-    whichever state happens to sort first."""
-    extra = mock_aln.read_text() + ">ACC99999|pinniped|2011.500\n" + "A" * 600 + "\n"
+def _with_pinniped(tmp_path, mock_aln):
     p = tmp_path / "with_pinniped.fasta"
-    p.write_text(extra)
-    xml, out = run07(tmp_path, ROOT / "tests/fixtures/configs/cdv-1200.yaml", p)
-    assert "pinniped" in out and "ambiguous" in out
-    assert "ACC99999|pinniped|2011.500=?" in xml
+    p.write_text(mock_aln.read_text() + ">ACC99999|pinniped|2011.500\n" + "A" * 600 + "\n")
+    return p
+
+
+def test_unmapped_host_with_dta_other_null_stops_the_run(tmp_path, mock_aln):
+    """A pinniped has no dta_states mapping and dta_other is null (DR-002: excluded).
+
+    It must never enter the trait analysis as '?', an observation ambiguous over
+    every state. The run stops, names the group and writes no ambiguous XML.
+    """
+    out = tmp_path / "out.xml"
+    r = run_cli(
+        *["beast", "xml", "--config", ROOT / "tests/fixtures/configs/cdv-1200.yaml"],
+        *["--aln", _with_pinniped(tmp_path, mock_aln)],
+        *["--out-xml", out, "--out-traits", tmp_path / "t.txt"],
+    )
+    assert r.returncode != 0
+    assert "pinniped" in r.stdout + r.stderr and "dta_other" in r.stdout + r.stderr
+    assert not out.exists() or "=?" not in out.read_text()
+
+
+def test_unmapped_host_is_pooled_into_dta_other_when_named(tmp_path, mock_aln):
+    import yaml
+
+    c = yaml.safe_load((ROOT / "tests/fixtures/configs/cdv-1200.yaml").read_text())
+    c["hosts"]["dta_other"] = "wild_canid"
+    cfg = tmp_path / "pooled.yaml"
+    cfg.write_text(yaml.safe_dump(c, sort_keys=False))
+    xml, _ = run07(tmp_path, cfg, _with_pinniped(tmp_path, mock_aln))
+    assert "ACC99999|pinniped|2011.500=wild_canid" in xml
+    assert "=?" not in xml
 
 
 def test_two_state_companion_config_generates(tmp_path, mock_aln):

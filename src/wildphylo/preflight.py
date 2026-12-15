@@ -145,6 +145,26 @@ def check_curation(
     return c
 
 
+def check_expected_lineages(cfg: dict[str, Any], named: set[str]) -> Checks:
+    """Flag any ``references.expected_lineages`` entry that no clade was named after.
+
+    ``named`` is the set of reference lineages that fell inside a clade. A
+    lineage the config expects but no clade carries means the published tree
+    has an unnamed or missing lineage, which no earlier gate notices.
+    """
+    c = Checks("expected_lineages")
+    expected = list((cfg.get("references") or {}).get("expected_lineages") or [])
+    missing = [x for x in expected if x not in named]
+    if missing:
+        c.warn(
+            f"references.expected_lineages not named by any clade: {', '.join(missing)} "
+            f"({len(expected) - len(missing)} of {len(expected)} named)"
+        )
+    elif expected:
+        c.note(f"all {len(expected)} expected lineages are named by a clade")
+    return c
+
+
 # --- step 3: host groups and trait states ----------------------------------
 
 
@@ -172,9 +192,13 @@ def check_trait_states(cfg: dict[str, Any], group_counts: dict[str, int]) -> Che
         unmapped = [g for g in group_counts if g not in mapping and group_counts[g] > 0]
         if unmapped:
             if other is None:
-                c.note(
-                    f"excluded from the trait analysis (unmapped, dta_other "
-                    f"is null): {', '.join(sorted(unmapped))}"
+                # A tip cannot be left out of a BEAST trait set, and entering it
+                # as '?' makes it ambiguous over every state. Stop instead.
+                c.error(
+                    "host groups absent from hosts.dta_states while hosts.dta_other "
+                    f"is null: {', '.join(sorted(unmapped))}. Map them in "
+                    "hosts.dta_states, set hosts.dta_other to a state name to pool "
+                    "them, or drop those sequences upstream"
                 )
             else:
                 c.note(f"pooled into '{other}': {', '.join(sorted(unmapped))}")

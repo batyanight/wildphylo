@@ -202,6 +202,11 @@ The collapse from host groups to trait states is an explicit map in config.
 Groups absent from the map are excluded (`dta_other: null`) or pooled into a
 named state.
 
+Amendment 2026-12-15: "excluded" is not possible in a BEAST trait set, which
+cannot omit a tip, and entering the tip as `?` makes it ambiguous over every
+state. With `dta_other: null`, `beast xml` now stops and names the unmapped
+groups. A named `dta_other` still pools them.
+
 ### Why
 
 The host table defines 12 functional groups. Under a symmetric model that is

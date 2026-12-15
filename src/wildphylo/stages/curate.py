@@ -229,6 +229,9 @@ def load_reference_anchors(cfg: dict[str, Any]) -> dict[str, str]:
 
     Protein accessions are skipped: nothing here resolves them to a coding
     nucleotide record, so they would silently match nothing.
+
+    Raises ValueError when anchors are requested and the table cannot be read:
+    continuing would leave every clade unnamed.
     """
     refs_cfg = cfg.get("references") or {}
     if not refs_cfg.get("include_as_anchors"):
@@ -238,10 +241,10 @@ def load_reference_anchors(cfg: dict[str, Any]) -> dict[str, str]:
     raw = refs_cfg.get("table")
     table = resolve_path(cfg, raw) if raw else None
     if not table or not table.is_file():
-        log.warning(
-            "references.include_as_anchors is set but references.table is missing: %s", raw
+        raise ValueError(
+            f"references.include_as_anchors is set but references.table is missing: {raw}. "
+            "Without it no clade can be named; fix the path or turn the anchors off"
         )
-        return {}
     out: dict[str, str] = {}
     skipped = 0
     for line in table.read_text().splitlines():
@@ -382,7 +385,11 @@ def _curate(args: argparse.Namespace, cfg: dict[str, Any], gb: Path, out_dir: Pa
         # tree as Panthera leo. Surface it every run, not just at config load.
         log.warning("host table: %s", w)
 
-    anchors = load_reference_anchors(cfg)
+    try:
+        anchors = load_reference_anchors(cfg)
+    except ValueError as exc:
+        log.error("%s", exc)  # noqa: TRY400 -- a stop message, not a crash
+        return 2
     if anchors:
         log.info("%d nucleotide reference anchors: %s", len(anchors), ", ".join(sorted(anchors)))
 
