@@ -125,7 +125,6 @@ segments:
   # For BTV the expected outcome is 'decoupled' and separate analysis; the
   # gate exists so that the expected outcome is still checked rather than
   # assumed, and so the pipeline notices if a subset IS congruent.
-  concatenate: never            # never | if_congruent | always
   congruence_gate: true
   collapse_support: 70          # ignore splits below this before comparing
   congruent_max_rf: 0.15
@@ -245,9 +244,7 @@ temporal_signal:
   min_r_squared: 0.10
   min_span_years: 5.0
   permutations: 1000
-  max_concentration: 0.75
   on_fail: stop
-  on_weak: warn
   # Assessed per segment. Segments have different TMRCAs and different clock
   # signal; one may pass while another fails, and that is a finding rather
   # than an inconsistency.
@@ -257,7 +254,6 @@ beast:
   clock_rate_prior: null       # per-locus; centred on each segment's own slope
   clock_rate_source: null
   clock_model: relaxed_lognormal
-  substitution_model: HKY+G4
   tree_prior: coalescent_constant
   chain_length: 100000000
   n_chains: 2
@@ -278,16 +274,11 @@ beast:
     enabled: true
     replicates: 20
     on_fail: stop            # stop | warn
-    chain_length: 20000000
 
 subsample:
   target_tips: 400
   year_bin: 5
   seed: 12345
-  # Serotype is added to the strata: a stratified sample that ignores it will
-  # be dominated by BTV-8 and BTV-1 from the European incursions and will drop
-  # the rarer serotypes that carry most of the geographic signal.
-  strata: [serotype, host_group, year_bin, country]
 
 nextstrain:
   title: "Bluetongue virus — segment phylogenies and host association"

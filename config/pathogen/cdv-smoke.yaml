@@ -98,7 +98,6 @@ temporal_signal:
   min_r_squared: 0.1
   min_span_years: 5.0
   permutations: 1000
-  max_concentration: 0.75
   # The only config shipped with on_fail: warn, and only because this one is
   # not an analysis. fetch.max_records takes the FIRST 150 records NCBI
   # returns, which for CDV is a 2011-2026 slice with no clock signal
@@ -114,12 +113,10 @@ temporal_signal:
   # with chain lengths small enough for rule `all` would then trip the
   # convergence gate on ESS, so the targets are explicit instead.
   on_fail: warn
-  on_weak: warn
 beast:
   clock_rate_prior: 0.000746
   clock_rate_source: Panzera et al., CDV H gene; corroborated by root-to-tip
   clock_model: relaxed_lognormal
-  substitution_model: HKY+G4
   tree_prior: coalescent_constant
   chain_length: 100000000
   n_chains: 2
@@ -142,15 +139,10 @@ beast:
     enabled: true
     replicates: 20
     on_fail: stop            # stop | warn
-    chain_length: 20000000
 subsample:
   target_tips: 200
   year_bin: 5
   seed: 12345
-  strata:
-  - clade
-  - host_group
-  - year_bin
 nextstrain:
   title: CDV America-2 lineage in North American carnivores
   maintainer: Batya Nightingale
