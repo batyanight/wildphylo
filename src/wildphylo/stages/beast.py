@@ -1067,13 +1067,20 @@ def _randomised_xml(
 ) -> str:
     """BEAST XML for date-randomised replicate ``number``: tip dates shuffled across tips.
 
-    The replicate is sequence-only and fixes dates at their (shuffled) values:
-    the DRT asks whether the REAL dates carry signal, and sampling shuffled dates
-    within their windows would blur the very thing being tested.
+    The replicate uses the same date policy as the real chain (#13). A null built
+    with a different dating model is not matched to the real analysis: under
+    ``interval`` the real chain samples year-only dates within their windows, and
+    midpoint replicates would give a different rate posterior for a reason that has
+    nothing to do with temporal signal. Each tip's date and its uncertainty window
+    are shuffled together as one pair, so the replicate keeps the real data's mix
+    of precise and imprecise dates.
     """
-    shuffled = list(years)
-    rng.shuffle(shuffled)
-    info_r = {k: (info[k][0], info[k][1], shuffled[j]) for j, k in enumerate(seqs)}
+    order = list(range(len(years)))
+    rng.shuffle(order)  # same swaps as shuffling ``years`` directly, so seeds are unchanged
+    labels = list(seqs)
+    info_r = {k: (info[k][0], info[k][1], years[order[j]]) for j, k in enumerate(labels)}
+    unc = settings.get("uncertainties") or {}
+    unc_r = {k: unc[labels[order[j]]] for j, k in enumerate(labels) if labels[order[j]] in unc}
     return build_xml(
         seqs,
         info_r,
@@ -1084,7 +1091,8 @@ def _randomised_xml(
         seed_note=seed_note,
         tree_prior=settings["tree_prior"],
         clock_model=settings["clock_model"],
-        date_policy="midpoint",
+        date_policy=settings.get("date_policy", "midpoint"),
+        uncertainties=unc_r,
         rate_note=settings["rate_note"],
     )
 
@@ -1284,6 +1292,8 @@ def _xml(args: argparse.Namespace) -> int:
         "tree_prior": tree_prior,
         "clock_model": clock_model,
         "rate_note": rate_note,
+        "date_policy": date_policy,
+        "uncertainties": uncertainties,
     }
     if args.replicate is not None:
         # One replicate, written to --out-xml. The workflow fans these out as
