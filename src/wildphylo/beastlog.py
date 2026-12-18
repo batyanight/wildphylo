@@ -142,9 +142,9 @@ def overlap(a: np.ndarray, b: np.ndarray, bins: int = 100) -> float:
     edges = np.linspace(lo, hi, bins + 1)
     pa, _ = np.histogram(a, bins=edges, density=False)
     pb, _ = np.histogram(b, bins=edges, density=False)
-    pa = pa / pa.sum()
-    pb = pb / pb.sum()
-    return float(np.minimum(pa, pb).sum())
+    fa = pa / pa.sum()
+    fb = pb / pb.sum()
+    return float(np.minimum(fa, fb).sum())
 
 
 # Names BEAST gives the clock rate, in the order worth trying. Which one
