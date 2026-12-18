@@ -158,9 +158,7 @@ temporal_signal:
   min_r_squared: 0.10
   min_span_years: 5.0
   permutations: 1000
-  max_concentration: 0.75     # fraction of tips allowed in one 10-year window
   on_fail: stop               # stop | warn
-  on_weak: warn
 
 # --- Bayesian phylodynamics -------------------------------------------------
 beast:
@@ -171,7 +169,6 @@ beast:
   clock_rate_prior: 7.46e-4
   clock_rate_source: "Panzera et al., CDV H gene; corroborated by root-to-tip"
   clock_model: relaxed_lognormal        # strict | relaxed_lognormal | relaxed_exponential
-  substitution_model: HKY+G4
   tree_prior: coalescent_constant       # coalescent_constant | coalescent_skyline | birth_death
   chain_length: 100000000
   n_chains: 2
@@ -195,14 +192,12 @@ beast:
     enabled: true
     replicates: 20
     on_fail: stop            # stop | warn
-    chain_length: 20000000
 
 # --- subsampling ------------------------------------------------------------
 subsample:
   target_tips: 400
   year_bin: 5
   seed: 12345
-  strata: [clade, host_group, year_bin]
 
 # --- Nextstrain build -------------------------------------------------------
 nextstrain:

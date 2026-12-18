@@ -1115,7 +1115,7 @@ def assess_drt(
             "A replicate that has not mixed has a wide posterior that overlaps "
             "everything, so this result cannot be distinguished from poor "
             "sampling. Lengthen the replicate chains "
-            "(beast.date_randomisation.chain_length) and rerun before reading "
+            "(they run at beast.chain_length) and rerun before reading "
             "this as absent temporal signal."
         )
     elif low_ess:

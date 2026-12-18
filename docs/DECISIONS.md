@@ -916,3 +916,43 @@ If a pathogen genuinely has no wild host groups, `wild_groups: []` is the
 correct and now meaningful way to say so, and no revisit is needed. Re-open
 this record only if a default set can be derived from the host table itself
 rather than hardcoded, which would remove the key's required status.
+
+## DR-016 — Config keys that nothing reads are removed, and an unknown top-level key warns
+
+Dated 2026-12-15. Closes the removal part of #14.
+
+### Decision
+
+`substitution_model`, `subsample.strata`, `temporal_signal.on_weak`,
+`temporal_signal.max_concentration`, `segments.concatenate` and
+`beast.date_randomisation.chain_length` are deleted from `_template.yaml`, from
+the shipped configs and from the test fixture configs. They were never
+implemented. `config validate` now warns on a top-level key outside
+`KNOWN_TOP_LEVEL` (config.py), so the next dead key is caught when it is added.
+
+### What changed for shipped configs
+
+`substitution_model: HKY+G4` was the value every shipped config already got, so
+no shipped result changes. A config in a pathogen repo that named a different
+model (GTR, say) got HKY+G4 and no warning before this record. Re-examine any
+such result: the run did not use the model the config named.
+
+Replicates run at `beast.chain_length` (beast.py `_randomised_xml`). The gate
+message that told the user to lengthen `date_randomisation.chain_length` now says
+so.
+
+### Not done
+
+- `temporal_signal.max_concentration`: the key is gone, but 0.75 is still
+  hardcoded (temporal.py:236, :261). Making it a config key again is a separate
+  decision.
+- Nested unknown keys (for example `beast.foo`) are not warned about; only
+  top-level ones. A nested check needs a per-section key list.
+- `segments.concatenate: always` is still read by `validate()` (config.py), where
+  it raises or warns. The key is gone from the template; the check stays until
+  Batya decides whether `always` is a supported value.
+
+### How to revisit
+
+Implement a key by adding its read, its validation and a test, then document it
+in `_template.yaml` and `SPEC-config.md` in the same change.

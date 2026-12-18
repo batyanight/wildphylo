@@ -26,6 +26,17 @@ REQUIRED = ["id", "name", "fetch", "dates", "hosts", "tree", "beast"]
 # `loci` for a segmented one.
 REQUIRED_LOCUS = ("locus", "loci")
 
+# Every top-level key some code reads (or the template documents and the
+# loader acts on). A key outside this set is warned about, so a dead key is
+# caught when it is added (#14). Keys starting with "_" are loader-injected.
+KNOWN_TOP_LEVEL = frozenset(
+    {
+        "id", "name", "virus", "scientific_name", "fetch", "dates", "hosts", "tree",
+        "beast", "locus", "loci", "segments", "alignment", "exclude", "references",
+        "accept_unreviewed", "temporal_signal", "subsample", "nextstrain",
+    }
+)  # fmt: skip
+
 # Order-of-magnitude sanity bounds on a molecular clock, subs/site/year.
 # Below: slower than most DNA viruses and host genomes. Above: faster than the
 # fastest RNA viruses. A rate outside this is almost always a unit error.
@@ -96,6 +107,11 @@ def validate(cfg: dict[str, Any]) -> tuple[list[str], list[str]]:
     warnings: list[str] = []
 
     errors.extend(f"missing required section: {key}" for key in REQUIRED if key not in cfg)
+    warnings.extend(
+        f"unknown top-level key '{key}': nothing reads it, so it has no effect"
+        for key in cfg
+        if key not in KNOWN_TOP_LEVEL and not str(key).startswith("_")
+    )
     has = [k for k in REQUIRED_LOCUS if k in cfg]
     if not has:
         errors.append("missing required section: 'locus' (unsegmented) or 'loci' (segmented)")
@@ -491,20 +507,6 @@ def _finish(
                 f"beast.date_randomisation.replicates = {n_rep}: with fewer "
                 "than about ten, the envelope of randomised rates is too "
                 "poorly estimated for a non-overlap result to mean much"
-            )
-        # Replicate chains are routinely set far shorter than the real one, and
-        # a replicate that has not mixed has a wide posterior that overlaps
-        # everything -- which makes the test fail for reasons unrelated to the
-        # data. Flag the ratio rather than the absolute length.
-        real_len = b.get("chain_length")
-        rep_len = dr.get("chain_length")
-        if real_len and rep_len and rep_len < real_len / 10:
-            warnings.append(
-                f"beast.date_randomisation.chain_length ({rep_len:,}) is less "
-                f"than a tenth of the real chain ({real_len:,}). Replicates "
-                "that have not mixed have wide posteriors that overlap "
-                "everything, so the date-randomisation test can fail on poor "
-                "sampling rather than on absent temporal signal"
             )
 
     # --- temporal gate ---

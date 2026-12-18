@@ -140,7 +140,7 @@ Read only when `loci` is set. In validate() the checks run only when `virus.segm
 | `segments.collapse_support` | number | 70.0 | any. A negative number disables collapsing (gates.py:318, :392). | gates.py:362; segments.py:180 |
 | `segments.reassortant_threshold` | number | 0.6 | any | gates.py:363; segments.py:184 |
 | `segments.isolate_key` | string | `isolate` | any | curate.py:558. Has effect only when more than one locus is analysed (`use_isolate = len(loci) > 1`, curate.py:559). |
-| `segments.concatenate` | string | none | template says never, if_congruent, always | config.py:190 only. Only `always` is acted on, and only to raise an error (with `reassortment_expected`) or a warning. `never` and `if_congruent` change nothing. |
+| `segments.concatenate` | string | none | template says never, if_congruent, always | config.py:190 only. Only `always` is acted on, and only to raise an error (with `reassortment_expected`) or a warning. `never` and `if_congruent` change nothing. | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.**
 | `segments.exclude_reassortants_from_dta` | bool | not read | Defect list A |
 
 ### hosts
@@ -218,7 +218,7 @@ The section is optional only by being absent. `cfg.get("temporal_signal", {})` (
 | `min_span_years` | float | 5.0 | any | gates.py:188, fallback :192 |
 | `permutations` | int | 1000 | any | gates.py:186, fallback :192 |
 | `on_fail` | string | `stop` | stop, warn, or absent. An explicit `on_fail: null` passes validation (config.py:494) but is a gate bypass: Snakefile:169 uses `.get("on_fail", "stop")`, which returns `None` for an explicit null, and the filter at :170-171 then treats a failing locus as passing, with no warning. Only an absent key gives `stop`. | config.py:494; Snakefile:169 |
-| `max_concentration`, `on_weak` | | | not read | Defect list A. `max_concentration` is unread, but temporal.py hardcodes 0.75 (temporal.py:236, :261): a concentration above 0.75 adds a note and downgrades the verdict from pass to weak, whatever the config says. |
+| `max_concentration`, `on_weak` | | | not read | Defect list A. `max_concentration` is unread, but temporal.py hardcodes 0.75 (temporal.py:236, :261): a concentration above 0.75 adds a note and downgrades the verdict from pass to weak, whatever the config says. | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.**
 
 `on_fail: warn` sends a dataset with no demonstrated clock signal to BEAST. The filter is at Snakefile:170-171; config.py:496-501 is its warning. Snakefile:174-180 is the message printed when the gate blocks (the `stop` case).
 
@@ -235,7 +235,7 @@ The section is optional only by being absent. `cfg.get("temporal_signal", {})` (
 | `beast.seeds` | list of int | V | none | at least `n_chains`, no duplicates | config.py:380-387; stepargs.py:103-109; Snakefile:473, :503, :517 |
 | `beast.burnin_fraction` | float | S | gates 0.10; `mcc_tree` has none (KeyError) | fraction | Snakefile:520; gates.py:711, :916, :1374 |
 | `beast.min_ess` | int | no | 200 | any. Precedence is `order = (args.min_ess, config_min_ess) if args.build_dir else (config_min_ess, args.min_ess)` (gates.py:735): with `--build-dir` an explicit CLI flag wins over the config, without it the config wins. The help text at gates.py:667-668 agrees. | preflight.py:309; gates.py:735 |
-| `beast.substitution_model` | string | no | HKY+G4, hardcoded | not read | Defect list A (beastxml.py:4-6 states the key "was ignored") |
+| `beast.substitution_model` | string | no | HKY+G4, hardcoded | not read | Defect list A (beastxml.py:4-6 states the key "was ignored") | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.** Removed 2026-12-15 (DR-016).
 
 The `mcc_tree` burn-in is `int(burnin_fraction * 100)` (Snakefile:520), which truncates: 0.29 gives 28, 0.07 gives 7. The gates use the float, so `mcc_tree` can summarise with a different burn-in than the one the gates tested. Use fractions that are exact in whole percent (0.10, 0.25).
 
@@ -274,7 +274,7 @@ Two more facts about the test. Replicates always use `date_policy="midpoint"` (b
 | `subsample.target_tips` | int | S | none | Snakefile:403; beast.py:426-428 |
 | `subsample.year_bin` | int | S | 5 on the CLI | Snakefile:405; beast.py:429-430 |
 | `subsample.seed` | int | S | `DEFAULT_SEED` on the CLI | Snakefile:404; beast.py:431-432 |
-| `subsample.strata` | list | no | not read | Defect list A. The grid is fixed at clade by host group by year bin (beast.py:244-250). GLOSSARY.md states the same grid. |
+| `subsample.strata` | list | no | not read | Defect list A. The grid is fixed at clade by host group by year bin (beast.py:244-250). GLOSSARY.md states the same grid. | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.** Removed 2026-12-15 (DR-016).
 
 Defect, now fixed: the GLOSSARY entry for stratum read "host group x country x year bin", disagreeing with beast.py:244 ("clade x host group x year bin"). GLOSSARY.md now carries the correction, notes that `subsample.strata` is unread, and has entries for the whole-genome locus and reservoir candidate.
 
@@ -339,10 +339,10 @@ Each is shown in `config/pathogen/_template.yaml` as a live setting. A user who 
 | `alignment.trim` | 102 | |
 | `tree.method` | 108 | IQ-TREE is hardcoded |
 | `tree.threads` | 112 | Snakefile:327 sets `threads: 8` |
-| `temporal_signal.max_concentration` | 128 | concentration is computed and reported, never thresholded from config |
-| `temporal_signal.on_weak` | 130 | Snakefile:169-171 branches on the verdict and `on_fail` only |
-| `beast.substitution_model` | 140 | HKY+G4 hardcoded. Highest risk. |
-| `subsample.strata` | 174 | grid fixed in beast.py:244. Highest risk. |
+| `temporal_signal.max_concentration` | 128 | concentration is computed and reported, never thresholded from config | Removed 2026-12-15 (DR-016).
+| `temporal_signal.on_weak` | 130 | Snakefile:169-171 branches on the verdict and `on_fail` only | Removed 2026-12-15 (DR-016).
+| `beast.substitution_model` | 140 | HKY+G4 hardcoded. Highest risk. | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.** Removed 2026-12-15 (DR-016).
+| `subsample.strata` | 174 | grid fixed in beast.py:244. Highest risk. | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.** Removed 2026-12-15 (DR-016).
 | `segments.exclude_reassortants_from_dta` | 73 | in a commented block. Highest risk. |
 | `nextstrain.update.schedule` | 183 | |
 | `nextstrain.update.keep_builds` | 184 | |
@@ -360,7 +360,7 @@ Keys read only by validate() and by nothing downstream:
 | `hosts.vector_policy` | config.py:243-251 |
 | `references.assign_from` | config.py:237-241 |
 | `hosts.min_group_size`, `hosts.dta_other` (pipeline-wise) | preflight.py:162, :194 in `check_trait_states`, which nothing calls; `dta_other` also feeds validate()'s printed state count (config.py:403) |
-| `segments.concatenate` (values `never`, `if_congruent`) | config.py:190 |
+| `segments.concatenate` (values `never`, `if_congruent`) | config.py:190 | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.**
 
 The coordinate-reference warning (config.py:294-299) says annotation positions "will fall back to alignment columns" when the accession is unset. No config read implements either branch. The auspice rule passes no `--reference` (Snakefile:567-585), so `pick_coordinate_reference` (auspice.py:538-551) picks the least-gapped sequence of the alignment. `coordinate_reference.accession` is never used to choose it, so setting it changes nothing, and annotation uses an arbitrary alignment member, not alignment columns. The warning is misleading in both directions.
 
