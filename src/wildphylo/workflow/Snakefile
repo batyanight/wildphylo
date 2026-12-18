@@ -96,6 +96,9 @@ _BUILD_NAME = config["nextstrain"]["build_name"]
 # is what Snakemake rejects ("not all output, log and benchmark files ...
 # contain the same wildcards"), so _L switches them together.
 _L = "{locus}" if len(LOCI) > 1 else LOCI[0]
+# In a shell block a wildcard is reached as {wildcards.locus}; a bare {locus}
+# raises NameError at job formatting time (#12).
+_L_SHELL = "{wildcards.locus}" if len(LOCI) > 1 else LOCI[0]
 AUSPICE_JSON = L.auspice_dataset(_BUILD_NAME, "{locus}" if len(LOCI) > 1 else None)
 AUSPICE_LOG = L.log(f"09_auspice_{_L}")
 
@@ -583,7 +586,7 @@ rule auspice:
         # the step picks up every gate report that exists. A trait colouring
         # that failed its signal test renders identically to one that passed,
         # and the people reading a published tree did not run the pipeline.
-        "wildphylo auspice dataset " + STEP + " --locus " + _L + " 2>&1 | tee {log}"
+        "wildphylo auspice dataset " + STEP + " --locus " + _L_SHELL + " 2>&1 | tee {log}"
 
 
 rule publish:
@@ -592,7 +595,11 @@ rule publish:
     moved several years, or a dataset that has lost sequences, is a curation
     regression until proven otherwise -- not a new finding.
     """
-    input: json = rules.auspice.output.json
+    # One comparison per build, not per locus: with several loci the rule
+    # waits on every locus's dataset. Without the expand, the input carries
+    # a {locus} wildcard the output cannot resolve and snakemake raises a
+    # WildcardError before the DAG is built (#12).
+    input: json = expand(str(AUSPICE_JSON), locus=LOCI)
     output: report = L.build_comparison()
     log: L.log("12_compare_builds")
     shell:

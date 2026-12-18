@@ -198,6 +198,42 @@ Snakefile calls nothing else, and the test suite runs each step on fixture data.
 
 - [ ] End-to-end run on CDV, then BTV
 
+## Data
+
+Sequences and metadata come from public sequence databases. Which source a
+build uses is set in its pathogen config, and the accession list of every build
+is recorded in `provenance.json`, so what a result rests on can be read off the
+build rather than inferred.
+
+| Source | Used by | Terms |
+| --- | --- | --- |
+| GenBank / INSDC (NCBI Nucleotide, via Entrez Direct) | CDV, BTV, EEEV | No data use terms. INSDC records are unrestricted, which is not the same as unattributed; see the acknowledgement below. |
+| NCBI Taxonomy and NCBI Datasets | every build, for taxids and reference genomes | No data use terms. |
+| Pathoplexus | candidate for EEEV, not yet wired in | Per-record. Open-use records carry none; restricted-use records require that submitters be contacted for collaboration before publication, and those terms travel with the record. A build that includes them must say so here. |
+
+If a build draws on a restricted-use source, that constraint belongs in this
+table and in the build's own README before any result from it is shared.
+
+### Acknowledgement of originating and submitting laboratories
+
+These analyses would not exist without the laboratories that collected the
+samples, generated the sequences and submitted them to public databases, often
+years before anyone asked a phylodynamic question of them. Sequence data is
+not a free input: it is someone's fieldwork and someone's bench time.
+
+If you publish on a build from this pipeline, read the submitting laboratories
+off the build's accession list (`provenance.json`) and acknowledge them, cite
+the publications associated with the sequences you relied on, and contact the
+submitting laboratories of any sequence that is central to your conclusions
+before you publish, so that the people who generated the data can be part of
+the work built on it. Where a source's terms require that contact, it is a
+condition and not a courtesy.
+
+This follows the practice of the
+[Hodcroft lab's build repositories](https://github.com/hodcroftlab/andv) and
+Nextstrain's builds, which carry the same acknowledgement in the Auspice
+dataset description.
+
 ## Acknowledgements
 
 Substantial parts of this repository (the gate architecture, the library

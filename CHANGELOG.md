@@ -1,0 +1,93 @@
+# Changelog
+
+Changes that alter how a build is run or what it outputs: config keys added,
+renamed or removed, changed defaults and thresholds, new or removed outputs,
+and changes to the command line. Newest first. Scientific decisions behind a
+changed number are in `docs/DECISIONS.md`.
+
+## Unreleased
+
+### Config
+
+* `gates.temporal_signal.on_fail` no longer accepts `null`. A config that set
+  it to null now fails validation instead of falling through to the default.
+* `hosts.wild_groups` has no built-in default. A config that subsamples by host
+  group must list its own groups (#16).
+
+### Behaviour
+
+* The temporal comparison gate reads `r_squared` and `slope` from
+  `regressions[0]` of the temporal report, which is where the report writes
+  them. Before this the comparison read two top-level keys that no report has,
+  so a moved slope or TMRCA passed silently (part of #12).
+* Curation stops on an unmapped host group or an unnamed lineage instead of
+  carrying the record through. A build that used to finish with silently
+  mislabelled metadata now fails and names the record.
+* Locus aliases and vaccine-strain patterns match on whole words and read the
+  GenBank `/note` field, so a locus name inside a longer word no longer
+  matches. Word matching is case-insensitive and Unicode-aware.
+* The lineage check is skipped, not failed, when a config names no reference
+  lineages.
+
+### Added
+
+* `wildphylo config doctor` reports a broken or partial install (#22).
+* A docs prose check in CI (#23).
+
+## v0.3.1 (2026-12-14)
+
+### Packaging
+
+* Project URLs in the package metadata, and the licence moved to the PEP 639
+  form (#17). No change to how a build runs.
+
+## v0.3.0 (2026-11-11)
+
+### Outputs
+
+* The Snakefile ships inside the installed package, and
+  `wildphylo.workflow_path()` returns its path. A build no longer has to run
+  from a source checkout.
+* Build artefacts are git-ignored. `drt_run` logs land in the working
+  directory, which is recorded rather than changed.
+
+## v0.2.1 (2026-11-11)
+
+### Config
+
+* `dta_states` keys are validated against the host table. A state the host
+  table does not define is now a config error.
+* A `--config` that cannot be read is a usage error (exit 2). Before, a
+  missing or unreadable file fell back to defaults.
+
+### Builds
+
+* `cdv-smoke.yaml` declares the gate override that its capped fetch makes
+  inevitable, so the smoke build no longer needs a manual override.
+
+## v0.2.0 (2026-11-11)
+
+First version with the stage command line.
+
+### Command line
+
+* Every stage is a `wildphylo <stage> <step>` subcommand. Each step takes
+  `--config` and `--build-dir` and derives its paths from the build layout, so
+  per-step path flags are gone.
+* `stepargs.fail` is the one usage-error convention: the message is logged and
+  the step exits 2.
+* Every step validates its config through `config.load`; `validate_config` is
+  gone.
+
+### Config
+
+* `fetch.max_records` caps a fetch to the first N records, for smoke builds.
+* `tree.fast` passes IQ-TREE's `-fast` from the `ml_tree` rule.
+* `tree.seed` now gives one tree for two builds of one alignment. What the seed
+  guarantees under multithreading is documented.
+
+### Builds
+
+* The CDV analysis configs moved to `tests/fixtures/configs/`. The package
+  ships `_template.yaml`, `cdv-smoke.yaml` and `btv.yaml` only.
+* `check-updates` never schedules a rebuild of a capped (smoke) config.

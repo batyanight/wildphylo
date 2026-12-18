@@ -62,7 +62,6 @@ dates:
 
 # --- segments (segmented pathogens only; delete for a single-locus taxon) ---
 # segments:
-#   concatenate: never          # never | if_congruent | always
 #   congruence_gate: true
 #   collapse_support: 70
 #   # The field tying one isolate's segments together. Each segment has its own
@@ -130,9 +129,7 @@ temporal_signal:
   min_r_squared: 0.10
   min_span_years: 5.0
   permutations: 1000
-  max_concentration: 0.75
   on_fail: stop                   # leave as stop unless you know why not
-  on_weak: warn
 
 beast:
   # LEAVE THIS NULL for a new pathogen. The workflow will centre the clock
@@ -142,7 +139,6 @@ beast:
   clock_rate_prior: null
   clock_rate_source: null
   clock_model: relaxed_lognormal
-  substitution_model: HKY+G4
   tree_prior: coalescent_constant
   chain_length: 100000000
   n_chains: 2
@@ -170,13 +166,11 @@ beast:
     enabled: true
     replicates: 20
     on_fail: stop            # stop | warn
-    chain_length: 20000000
 
 subsample:
   target_tips: 400
   year_bin: 5
   seed: 12345
-  strata: [clade, host_group, year_bin]
 
 nextstrain:
   title: "My virus — descriptive title"
