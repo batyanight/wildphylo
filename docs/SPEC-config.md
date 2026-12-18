@@ -64,7 +64,7 @@ Column meaning. Required: "V" validate() enforces it, "S" the Snakefile indexes 
 | Key | Type | Default | Effect |
 |---|---|---|---|
 | `virus.segmented` | bool | false | Turns on the segment checks in validate() (config.py:176-207), the congruence gate (Snakefile:123-125) and the isolate key. Only meaningful with `loci`. |
-| `virus.reassortment_expected` | bool | false | With `segments.concatenate: always` it is a validation error (config.py:190-197). That check sits inside `if segmented:` (config.py:177), so it fires only when `virus.segmented` is also true and `loci` is used; with `segmented` false or absent the combination is not checked. Read nowhere else. |
+| `virus.reassortment_expected` | bool | false | Read by no code since the concatenate check was dropped (DR-016, home#372, 2026-12-16). btv.yaml still sets it. |
 | `virus.expected_rate_range` | `[lo, hi]` | none | Read at preflight.py:247 and applied at :269, only when `beast.clock_rate_prior` is non-null (a null prior returns early at :258). A prior outside the range is a warning, not an error. |
 
 ### fetch
@@ -307,7 +307,7 @@ The defaults for the two `alert_on_*` keys are the fallbacks at gates.py:1850 (`
 
 4. `virus.segmented` true with a single `locus` is a warning (config.py:260-265). With one or two analysed `loci` it is a warning (config.py:178-189).
 
-5. `segments.concatenate: always` with `virus.reassortment_expected: true` is an error (config.py:190-197), but only inside `if segmented:` (config.py:177), so only with `virus.segmented` true and `loci`. With `segmented` false or absent the combination is not checked. `always` alone is a warning (config.py:198-202).
+5. Removed 2026-12-16 (home#372): the `segments.concatenate: always` check in validate() is gone.
 
 6. `whole_genome` per DR-013. Specified, not implemented. DR-013 says the validator's alias and CDS checks apply only to the named-feature form. The validator has no branch for it (see the locus section). `coordinate_reference` becomes the completeness reference, so `coordinate_reference.accession` would stop being optional in spirit; the validator still treats it as a warning.
 
@@ -373,7 +373,7 @@ A config built from the template cannot express these, and the template cannot b
 | Key | Reader |
 |---|---|
 | `virus.segmented` | config.py:156; Snakefile:123 |
-| `virus.reassortment_expected` | config.py:191 |
+| `virus.reassortment_expected` | never read since 2026-12-16 (check removed) |
 | `virus.expected_rate_range` | preflight.py:247 |
 | `loci` (the whole list form) and `analyse`, `segment`, per-locus `aliases`, `clock_rate_prior`, `clock_rate_source`, `imprecise_date_policy` | config.py:159-258; curate.py:150; beastxml.py:37-40 |
 | `hosts.dta_states` | config.py:340, :400; beast.py:1009; auspice.py:365; gates.py:964 (traitsignal.py:68 and :261 are a docstring and an error message, not reads) |
@@ -403,7 +403,6 @@ Mechanics. `validate()` returns `(errors, warnings)`, both lists of strings (con
 | bad `imprecise_date_policy`, global or per locus | 140, 231 |
 | `tree.fast` not bool; `tree.seed` not a non-negative int | 147, 153 |
 | `loci` not a non-empty list; duplicate locus names; no locus with `analyse: true` | 161, 165, 168 |
-| `segments.concatenate: always` with `reassortment_expected` | 192 |
 | per-locus clock prior not a number or outside [1e-9, 1e-1] | 217, 222 |
 | `references.assign_from` not a locus name | 239 |
 | bad `hosts.vector_policy` | 245 |
@@ -416,7 +415,7 @@ Mechanics. `validate()` returns `(errors, warnings)`, both lists of strings (con
 
 ### Warnings
 
-`fetch.max_records` set (119). `min_year` under 1800 (132). `loci` without `segmented` (170). One or two analysed segments on a segmented pathogen (179, 185). `concatenate: always` (199). Congruence gate off (204). Locus clock prior with no source (226). `vector_policy: state` (247). Segmented with a single `locus` (261). CDS span against `expected_length` (288). No coordinate reference accession (295). Host table audit findings, including shadowed rules (318). `wild_groups`, `reservoir_candidates` or `dta_states` naming a group no rule produces (325-345). `clock_rate_prior` with no source (363). Null clock prior (369). `n_chains` under 2 (376). Non-`host_group` trait (393). Unmapped host groups (408). `dta_states` unset (415). The state and rate count (424). Fewer than 99 permutations (444). `signal_gate: false` (451). `on_no_signal: warn` (458). DRT replicates under 10 or a short DRT chain (472, 484). Temporal `on_fail: warn` (497).
+`fetch.max_records` set (119). `min_year` under 1800 (132). `loci` without `segmented` (170). One or two analysed segments on a segmented pathogen (179, 185). Congruence gate off (204). Locus clock prior with no source (226). `vector_policy: state` (247). Segmented with a single `locus` (261). CDS span against `expected_length` (288). No coordinate reference accession (295). Host table audit findings, including shadowed rules (318). `wild_groups`, `reservoir_candidates` or `dta_states` naming a group no rule produces (325-345). `clock_rate_prior` with no source (363). Null clock prior (369). `n_chains` under 2 (376). Non-`host_group` trait (393). Unmapped host groups (408). `dta_states` unset (415). The state and rate count (424). Fewer than 99 permutations (444). `signal_gate: false` (451). `on_no_signal: warn` (458). DRT replicates under 10 or a short DRT chain (472, 484). Temporal `on_fail: warn` (497).
 
 `--strict` cannot pass for two common configs. The state and rate count at config.py:424 is emitted for every config with the discrete trait enabled and a parsable host table, and the null clock prior warning at config.py:369 is emitted for the template's recommended default. A `--strict` run therefore fails every config that follows the template's own advice.
 

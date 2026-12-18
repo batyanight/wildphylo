@@ -346,16 +346,6 @@ def test_missing_both_locus_forms_is_fatal():
     assert any("'locus' (unsegmented) or 'loci'" in x for x in e)
 
 
-def test_concatenating_reassorting_segments_is_fatal():
-    """
-    The specific failure this pathogen was chosen to exercise: joining segments
-    with conflicting histories produces a tree matching none of them.
-    """
-    c = seg_cfg(segments={"concatenate": "always", "congruence_gate": True})
-    e, _w = validate(c)
-    assert any("averages over conflicting histories" in x for x in e)
-
-
 def test_single_analysed_segment_warns_reassortment_invisible():
     c = seg_cfg()
     for line in c["loci"][1:]:

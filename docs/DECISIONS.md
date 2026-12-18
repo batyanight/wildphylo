@@ -948,9 +948,11 @@ so.
   decision.
 - Nested unknown keys (for example `beast.foo`) are not warned about; only
   top-level ones. A nested check needs a per-section key list.
-- `segments.concatenate: always` is still read by `validate()` (config.py), where
-  it raises or warns. The key is gone from the template; the check stays until
-  Batya decides whether `always` is a supported value.
+- `segments.concatenate: always` was read by `validate()` (config.py). Batya
+  decided on 2026-12-16 (home#372) to drop that check, and it is gone along with
+  its test. The congruence gate alone decides whether segments may be joined.
+  Side effect: `virus.reassortment_expected` is now read by no code (btv.yaml
+  sets it), so it is a dead key for its own ticket.
 
 ### How to revisit
 
