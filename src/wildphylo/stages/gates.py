@@ -1524,6 +1524,30 @@ def _first_regression(report: dict[str, Any]) -> dict[str, Any]:
     return {}
 
 
+def verdict_key(name: str, pattern: str, path: Path) -> str:
+    """A gate verdict's key, unique per locus or clade.
+
+    The scope comes from whichever part of the glob holds the wildcard: the
+    directory for the per-clade gates (`beast/<locus>/convergence.json`), the
+    filename for the temporal gate (`temporal/<locus>_temporal_signal.json`).
+    Keying the temporal gate as plain "temporal" meant that in a multi-locus
+    build each locus overwrote the one before it, so only the last locus's
+    verdict was ever compared (#12).
+    """
+    head, _, tail = pattern.rpartition("/")
+    if "*" in tail:
+        prefix, _, suffix = tail.partition("*")
+        scope = path.name
+        if prefix:
+            scope = scope.removeprefix(prefix)
+        if suffix:
+            scope = scope.removesuffix(suffix)
+        return f"{name}:{scope}" if scope else name
+    if "*" in head:
+        return f"{name}:{path.parent.name}"
+    return name
+
+
 def gate_verdicts(build: Path) -> dict[str, str]:
     """Every gate verdict in a build, keyed by a readable name."""
     out: dict[str, str] = {}
@@ -1537,13 +1561,7 @@ def gate_verdicts(build: Path) -> dict[str, str]:
         for p in sorted(build.glob(pat)):
             doc = read_json(p)
             if isinstance(doc, dict) and "verdict" in doc:
-                # keep the directory so per-clade gates stay distinguishable
-                key = (
-                    f"{name}:{p.parent.name}"
-                    if "*" in pat.split("/")[0] or len(pat.split("/")) > 2
-                    else name
-                )
-                out[key] = doc["verdict"]
+                out[verdict_key(name, pat, p)] = doc["verdict"]
     return out
 
 

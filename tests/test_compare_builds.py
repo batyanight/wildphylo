@@ -389,3 +389,28 @@ def test_the_sequence_loss_policy_follows_the_config_unless_a_flag_overrides_it(
     argv = ["gates", "compare", "--config", str(config), "--build-dir", str(root / "20261001")]
     assert cli.main(argv) == 0, "alert_on_sequence_loss: false in the config"
     assert cli.main([*argv, "--alert-on-sequence-loss"]) == 1
+
+
+def test_each_locus_keeps_its_own_temporal_verdict(mod, tmp_path):
+    """
+    A multi-locus build writes one temporal report per locus. Keying them all
+    as "temporal" let each locus overwrite the one before it, so a locus whose
+    gate had failed was compared against another locus's verdict, or not at
+    all (#12).
+    """
+    b = tmp_path / "20261001"
+    (b / "temporal").mkdir(parents=True)
+    (b / "temporal" / "seg2_temporal_signal.json").write_text(
+        json.dumps(real_temporal("pass", 0.8, 1e-3))
+    )
+    (b / "temporal" / "seg6_temporal_signal.json").write_text(
+        json.dumps(real_temporal("fail", 0.1, 1e-5))
+    )
+    assert mod.gate_verdicts(b) == {"temporal:seg2": "pass", "temporal:seg6": "fail"}
+
+
+def test_a_per_clade_gate_is_still_keyed_by_its_directory(mod, tmp_path):
+    b = tmp_path / "20261001"
+    (b / "beast" / "seg2").mkdir(parents=True)
+    (b / "beast" / "seg2" / "convergence.json").write_text(json.dumps({"verdict": "pass"}))
+    assert mod.gate_verdicts(b) == {"convergence:seg2": "pass"}
