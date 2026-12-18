@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import csv
-import datetime
+import datetime as dt
 import json
 import logging
 import re
@@ -348,10 +348,10 @@ def dataset(args: argparse.Namespace) -> int:
         return 1
 
     ns = cfg.get("nextstrain") or {}
-    dt = (cfg.get("beast") or {}).get("discrete_trait") or {}
+    disc_trait = (cfg.get("beast") or {}).get("discrete_trait") or {}
 
-    trait_hint = args.trait_key or dt.get("trait")
-    trait_name = args.trait_name or dt.get("trait") or "host"
+    trait_hint = args.trait_key or disc_trait.get("trait")
+    trait_name = args.trait_name or disc_trait.get("trait") or "host"
 
     read_error: str | None = None
     try:
@@ -458,7 +458,7 @@ def dataset(args: argparse.Namespace) -> int:
         "version": "v2",
         "meta": {
             "title": args.title or ns.get("title") or cfg.get("id") or "phylogeny",
-            "updated": datetime.date.today().isoformat(),
+            "updated": dt.date.today().isoformat(),
             "panels": ["tree"],
             "colorings": colorings,
             "filters": [c["key"] for c in colorings if c["type"] == "categorical"],
@@ -656,7 +656,7 @@ def backup_if_overwriting(output: Path, enabled: bool = True) -> Path | None:
     output = Path(output)
     if not enabled or not output.is_file():
         return None
-    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     dest = output.with_suffix(f".{stamp}.bak.json")
     dest.write_bytes(output.read_bytes())
     log.info("backed up existing %s -> %s", output, dest)

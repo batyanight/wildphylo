@@ -1,4 +1,4 @@
-"""Dead config keys (#14): an unknown top-level key warns; removed keys stay out of shipped configs."""
+"""Dead config keys (#14): an unknown top-level key warns; removed keys stay out of configs."""
 
 from __future__ import annotations
 
