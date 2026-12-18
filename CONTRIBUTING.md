@@ -84,6 +84,15 @@ out at RF 0.33, below the 0.40 threshold. The tempting fix was lowering the
 threshold, which would have been wrong for real data. Check the fixture before
 you change a constant.
 
+## Changelog
+
+A change that alters how a build is run or what it outputs adds an entry to
+`CHANGELOG.md` under `## Unreleased`, in the same pull request: config keys
+added, renamed or removed, changed defaults and thresholds, new or removed
+outputs, and changes to the command line. An internal refactor with no visible
+effect needs no entry. The reasoning behind a changed number still goes in
+`docs/DECISIONS.md`; the changelog entry says what changed and points there.
+
 ## Scientific changes
 
 Anything that changes a number (a threshold, a default policy, a prior) needs
