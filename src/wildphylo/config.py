@@ -203,19 +203,6 @@ def validate(cfg: dict[str, Any]) -> tuple[list[str], list[str]]:
                     "Three or more makes it possible to tell which segment is "
                     "the odd one out"
                 )
-            if seg_cfg.get("concatenate") == "always":
-                if (cfg.get("virus") or {}).get("reassortment_expected"):
-                    errors.append(
-                        "segments.concatenate is 'always' while "
-                        "virus.reassortment_expected is true. Concatenating "
-                        "reassorting segments averages over conflicting "
-                        "histories and yields a tree matching no segment"
-                    )
-                else:
-                    warnings.append(
-                        "segments.concatenate is 'always'; congruence will not "
-                        "be checked before joining segments"
-                    )
             if not seg_cfg.get("congruence_gate", True):
                 warnings.append(
                     "segments.congruence_gate is off; segment topologies will "
