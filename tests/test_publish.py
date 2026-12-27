@@ -195,3 +195,15 @@ def test_publish_validates_its_config(tmp_path, caplog):
     argv += ["--locus", "H", "--pathogen-repo", str(tmp_path), "--name", "x"]
     assert cli.main(argv) == 2
     assert "not usable" in caplog.text
+
+
+def test_a_first_build_comparison_is_published(staged, tmp_path):
+    """The report `gates compare` writes for a first build lets `publish dataset` go ahead."""
+    root = tmp_path / "builds" / "cdv"
+    (root / "20260919").mkdir(parents=True)
+    rc = cli.main(
+        ["gates", "compare", "--builds-dir", str(root), "--out-json", str(staged["comparison"])]
+    )
+    assert rc == 0
+    assert _publish(staged) == 0
+    assert (staged["repo"] / "auspice" / "cdv-phylodynamics.json").is_file()

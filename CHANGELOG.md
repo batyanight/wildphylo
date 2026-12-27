@@ -16,6 +16,11 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
+* `wildphylo gates compare` on a first build writes `build_comparison.json`
+  (verdict `ok`, `first_build: true`) as well as the markdown, so `publish
+  dataset` no longer returns 1 for a build with nothing to compare against
+  (part of #12). `rule all` still does not request the comparison: that is an
+  open decision, not changed here.
 * The temporal comparison gate reads `r_squared` and `slope` from
   `regressions[0]` of the temporal report, which is where the report writes
   them. Before this the comparison read two top-level keys that no report has,
