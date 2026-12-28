@@ -126,7 +126,12 @@ def tree_prior_blocks(kind: str, prefix: str, n_tips: int) -> dict[str, str]:
 # --- clock models -----------------------------------------------------------
 
 
+CLOCK_MODELS = ("strict", "relaxed_lognormal")
+
+
 def clock_blocks(kind: str, prefix: str, rate: float, n_tips: int) -> dict[str, str]:
+    if kind not in CLOCK_MODELS:
+        raise ValueError(f"unknown clock model {kind!r}; expected strict or relaxed_lognormal")
     if kind == "strict":
         return {
             "state": f"""            <parameter id="clockRate.c:{prefix}" spec="parameter.RealParameter" name="stateNode">{rate:g}</parameter>""",
@@ -139,7 +144,7 @@ def clock_blocks(kind: str, prefix: str, rate: float, n_tips: int) -> dict[str, 
             "ref": f"StrictClock.c:{prefix}",
         }
 
-    # relaxed lognormal (default)
+    # relaxed_lognormal
     return {
         "state": f"""            <parameter id="ucldMean.c:{prefix}" spec="parameter.RealParameter" name="stateNode">{rate:g}</parameter>
             <parameter id="ucldStdev.c:{prefix}" spec="parameter.RealParameter" lower="0.0" name="stateNode">0.1</parameter>

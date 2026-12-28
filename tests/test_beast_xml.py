@@ -217,6 +217,12 @@ def test_unknown_tree_prior_is_rejected():
         tree_prior_blocks("magic", "p", 30)
 
 
+@pytest.mark.parametrize("bad", ["Strict", "relaxed_exponential", ""])
+def test_unknown_clock_model_is_rejected(bad):
+    with pytest.raises(ValueError, match="unknown clock model"):
+        clock_blocks(bad, "p", 1e-3, 30)
+
+
 def test_clock_block_reports_which_model_to_reference():
     assert clock_blocks("strict", "p", 1e-3, 30)["ref"].startswith("StrictClock")
     assert clock_blocks("relaxed_lognormal", "p", 1e-3, 30)["ref"].startswith("RelaxedClock")

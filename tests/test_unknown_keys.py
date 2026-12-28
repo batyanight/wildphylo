@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 import yaml
 
 from wildphylo import config as cfgmod
@@ -35,3 +36,22 @@ def test_removed_keys_are_gone_from_shipped_configs():
         text = path.read_text()
         for key in REMOVED:
             assert f"{key}:" not in text, f"{path.name} still sets {key}"
+
+
+@pytest.mark.parametrize("bad", ["Strict", "relaxed_exponential"])
+def test_validate_rejects_unknown_clock_model(bad, tmp_path):
+    cfg = yaml.safe_load((ROOT / "tests/fixtures/configs/cdv.yaml").read_text())
+    cfg["beast"]["clock_model"] = bad
+    errors, _ = cfgmod.validate(cfg)
+    assert any("beast.clock_model" in e and repr(bad) in e for e in errors), errors
+    path = tmp_path / "bad.yaml"
+    path.write_text(yaml.safe_dump(cfg))
+    assert cfgmod.main([str(path)]) == 1
+
+
+def test_validate_accepts_both_real_clock_models():
+    for model in ("strict", "relaxed_lognormal"):
+        cfg = yaml.safe_load((ROOT / "tests/fixtures/configs/cdv.yaml").read_text())
+        cfg["beast"]["clock_model"] = model
+        errors, _ = cfgmod.validate(cfg)
+        assert not any("clock_model" in e for e in errors), errors
