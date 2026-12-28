@@ -19,6 +19,8 @@ from typing import Any
 
 import yaml
 
+from wildphylo.beastxml import CLOCK_MODELS
+
 log = logging.getLogger(__name__)
 
 REQUIRED = ["id", "name", "fetch", "dates", "hosts", "tree", "beast"]
@@ -367,6 +369,11 @@ def _finish(
 
     # --- beast ---
     b = cfg["beast"]
+    clock_model = b.get("clock_model", "relaxed_lognormal")
+    if clock_model not in CLOCK_MODELS:
+        errors.append(
+            f"beast.clock_model is {clock_model!r}; expected one of {', '.join(CLOCK_MODELS)}"
+        )
     rate = b.get("clock_rate_prior")
     if rate is not None:
         try:

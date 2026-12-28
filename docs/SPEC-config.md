@@ -228,7 +228,7 @@ The section is optional only by being absent. `cfg.get("temporal_signal", {})` (
 |---|---|---|---|---|---|
 | `beast.clock_rate_prior` | float or null | no | null: centred on the measured RTT slope | in [1e-9, 1e-1] subs/site/yr | config.py:349-373; beastxml.py:28-50 |
 | `beast.clock_rate_source` | string | no | none | any. A set prior with no source warns. | config.py:362; beastxml.py:45 |
-| `beast.clock_model` | string | no | `relaxed_lognormal` | not validated. Only `strict` selects the strict clock (beastxml.py:129-164); any other string, a typo included, silently becomes the relaxed lognormal clock. It never raises. | beast.py:1130 |
+| `beast.clock_model` | string | no | `relaxed_lognormal` | `strict` or `relaxed_lognormal`. Any other string is a config error from `validate()` (so `wildphylo config validate` and every step that loads the config stop), and `clock_blocks` in beastxml.py also raises ValueError. | beast.py:1130 |
 | `beast.tree_prior` | string | no | `coalescent_constant` | not validated. `coalescent_constant`, `coalescent_skyline`, `birth_death`; anything else raises ValueError (beastxml.py:120). | beast.py:1129; beastxml.py:63-122 |
 | `beast.chain_length` | int | no | 100000000 | any | beast.py:1137 |
 | `beast.n_chains` | int | no | 1 | any | validate() only (config.py:375-387). The number of chains run is the number of `beast.seeds` (Snakefile:473 and following). |
@@ -427,7 +427,7 @@ Mechanics. `validate()` returns `(errors, warnings)`, both lists of strings (con
 4. An empty `hosts.wild_groups` on a non-carnivore pathogen. Falls back to the CDV carnivore set with no message (beast.py:419-425).
 5. A mistyped `exclude.vaccine_patterns_file`. No vaccine strain is excluded (curate.py:191-192).
 6. An edited unread key. Changing `substitution_model`, `strata`, `lab_passaged`, `exclude_reassortants_from_dta` or `max_concentration` changes nothing and warns of nothing.
-7. A `clock_model` or `tree_prior` typo. Both pass validation. A `tree_prior` typo raises ValueError at XML generation (beastxml.py:120), after fetch, curation, alignment, the tree and the temporal gate have run. A `clock_model` typo never raises: anything other than `strict` silently runs a relaxed lognormal clock.
+7. A `tree_prior` typo passes validation and raises ValueError at XML generation (beastxml.py:120), after fetch, curation, alignment, the tree and the temporal gate have run. A `clock_model` typo is now a validation error (home#376).
 8. A `dta_states` mapping that collapses distinct hosts, or an unset one that leaves one state per group. The first is a modelling choice validation cannot judge; the second is warned (config.py:415).
 9. A trait name omitted from a config with the trait enabled. Stages disagree on `host` and `host_group` (see the defect under `beast.discrete_trait`).
 10. A DRT chain length believed to be short. It is not applied (see the defect under `beast.date_randomisation`).
