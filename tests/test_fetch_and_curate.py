@@ -301,6 +301,39 @@ def test_vaccine_strain_excluded(cdv_out):
     assert row.iloc[0]["exclude_reason"] == "vaccine_or_vaccine_derived"
 
 
+def test_vaccine_file_resolves_when_run_from_another_directory(fixtures, tmp_path):
+    """A relative vaccine_patterns_file resolves through the config's ancestors (home#377)."""
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    out = tmp_path / "out"
+    out.mkdir()
+    r = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            _ENTRY,
+            "curate",
+            "metadata",
+            "--config",
+            str(ROOT / "tests/fixtures/configs/cdv.yaml"),
+            "--gb",
+            str(fixtures["cdv"]),
+            "--out-dir",
+            str(out),
+            "--log",
+            str(out / "curate.log"),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=elsewhere,
+        check=False,
+    )
+    assert r.returncode == 0, r.stderr[-2000:]
+    ex = _tsv(out, "exclusions.tsv")
+    row = ex[ex["accession"] == "AF100006.1"]
+    assert row.iloc[0]["exclude_reason"] == "vaccine_or_vaccine_derived"
+
+
 def test_record_without_the_locus_excluded(cdv_out):
     """A nucleocapsid-only record carries no H and cannot be used."""
     ex = _tsv(cdv_out, "exclusions.tsv")

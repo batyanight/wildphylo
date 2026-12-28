@@ -394,7 +394,7 @@ def _curate(args: argparse.Namespace, cfg: dict[str, Any], gb: Path, out_dir: Pa
         log.info("%d nucleotide reference anchors: %s", len(anchors), ", ".join(sorted(anchors)))
 
     vac_path = cfg.get("exclude", {}).get("vaccine_patterns_file")
-    vaccine_patterns = load_vaccine_patterns(Path(vac_path) if vac_path else None)
+    vaccine_patterns = load_vaccine_patterns(resolve_path(cfg, vac_path) if vac_path else None)
 
     min_year = cfg["dates"]["min_year"]
     max_year = cfg["dates"].get("max_year")

@@ -18,7 +18,7 @@ Three things this contract does not promise:
 
 Loading. `config.load()` (config.py:42) parses the YAML, adds `_path`, calls `validate()`, raises `ConfigError` listing every error, and otherwise stores the warnings in `cfg["_warnings"]` (config.py:49-54). The Snakefile does not call `load()`. Snakemake's `--configfile` loads the YAML itself, so the Snakefile sets `config["_path"]` from `workflow.configfiles[0]` (Snakefile:39), calls `cfgmod.validate(config)` (Snakefile:41), raises `WorkflowError` on errors (:43) and logs warnings to the Snakemake logger (:45-46). It never sets `_warnings`; the provenance rule records the module-level `warnings` list (Snakefile:626). `_path` and `_warnings` are injected by code and must not appear in a config file.
 
-Paths. A relative path in a config (`hosts.table`, `references.table`, `exclude.vaccine_patterns_file`) resolves through `resolve_path` (config.py:57): absolute as given, else relative to the working directory, else relative to each ancestor of the config file, nearest first. `exclude.vaccine_patterns_file` is read without `resolve_path` (curate.py:371-372), so it resolves from the working directory only. The same limit applies to `hosts.table` in a Snakemake run: the curate rule takes the raw value as a Snakemake input (`config["hosts"]["table"]`, Snakefile:245), so a relative `hosts.table` that `resolve_path` would find through a config-file ancestor can still be a missing input when the working directory is not the repo root. Read from the code, not reproduced in a run. Run Snakemake from the repo root, or use absolute paths.
+Paths. A relative path in a config (`hosts.table`, `references.table`, `exclude.vaccine_patterns_file`) resolves through `resolve_path` (config.py:57): absolute as given, else relative to the working directory, else relative to each ancestor of the config file, nearest first. `exclude.vaccine_patterns_file` is read through `resolve_path` in `_curate`. A limit remains for `hosts.table` in a Snakemake run: the curate rule takes the raw value as a Snakemake input (`config["hosts"]["table"]`, Snakefile:245), so a relative `hosts.table` that `resolve_path` would find through a config-file ancestor can still be a missing input when the working directory is not the repo root. Read from the code, not reproduced in a run. Run Snakemake from the repo root, or use absolute paths.
 
 ## What must be present
 
@@ -165,7 +165,7 @@ Defect, silent: `wild_groups` falls back to `DEFAULT_WILD_GROUPS`, a hardcoded C
 
 | Key | Type | Default | Read by |
 |---|---|---|---|
-| `exclude.vaccine_patterns_file` | path | no exclusion | curate.py:371-372 |
+| `exclude.vaccine_patterns_file` | path | no exclusion | curate.py:397 |
 | `exclude.lab_passaged` | bool | not read | Defect list A |
 
 Defect, silent: `load_vaccine_patterns` returns an empty list when the path is unset or the file does not exist (curate.py:189-192). A mistyped path means no vaccine strain is excluded, with no warning from validate() or the loader.
