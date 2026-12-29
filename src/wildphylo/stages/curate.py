@@ -501,21 +501,41 @@ def _curate(args: argparse.Namespace, cfg: dict[str, Any], gb: Path, out_dir: Pa
             "/".join(locus["name"] for locus in loci),
         )
 
+    length_flags: list[tuple[str, pd.Series, str]] = []
     for locus in loci:
         name = locus["name"]
         min_len = locus.get("min_usable_length", 300)
         expected = locus.get("expected_length")
         short = df[f"has_{name}"] & (df[f"{name}_length"] < min_len)
-        if len(loci) == 1:
-            mark(short, f"{name}_shorter_than_{min_len}nt")
+        length_flags.append((name, short, f"{name}_shorter_than_{min_len}nt"))
         if expected:
             # Catches whole-genome records whose locus annotation spans the
             # entire record, and mis-annotated features. Recoverable by hand,
             # not junk, so it also goes to needs_review.
             cap = expected * 1.15
             long = df[f"has_{name}"] & (df[f"{name}_length"] > cap)
-            if len(loci) == 1:
-                mark(long, f"{name}_length_implausible_check_annotation")
+            length_flags.append((name, long, f"{name}_length_implausible_check_annotation"))
+
+    # These bounds apply to every config, single- or multi-locus. A record that
+    # carries several loci is excluded only when none of them is within bounds;
+    # otherwise the out-of-bounds sequence is dropped from that locus alone.
+    out_of_range = {locus["name"]: pd.Series(False, index=df.index) for locus in loci}
+    for name, mask, _reason in length_flags:
+        out_of_range[name] |= mask
+    any_usable = pd.Series(False, index=df.index)
+    for locus in loci:
+        any_usable |= df[f"has_{locus['name']}"] & ~out_of_range[locus["name"]]
+    for _name, mask, reason in length_flags:
+        mark(mask & ~any_usable, reason)
+    for name, bad in out_of_range.items():
+        partial = bad & any_usable & ~is_ref
+        for acc in df.loc[partial, "accession"]:
+            seqs[name].pop(acc, None)
+        df.loc[partial, f"has_{name}"] = False
+        if int(partial.sum()):
+            log.info(
+                "dropped %5d  %s sequences outside the length bounds", int(partial.sum()), name
+            )
 
     mark(df["decimal_year"].isna(), "no_parseable_collection_date")
     mark(df["host_group"] == "unknown", "host_unresolved")
