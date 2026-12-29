@@ -16,6 +16,11 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
+* `wildphylo gates trait-signal` honours `hosts.dta_other`. `beast xml` pools
+  host groups missing from `hosts.dta_states` into that state, but the gate
+  turned them into '?' and pruned their tips, so it tested fewer states and
+  tips than BEAST ran and could fail (or clear) a design BEAST never saw. With
+  `dta_other: null` the tips are still pruned (home#524).
 * The temporal comparison gate reads `r_squared` and `slope` from
   `regressions[0]` of the temporal report, which is where the report writes
   them. Before this the comparison read two top-level keys that no report has,
