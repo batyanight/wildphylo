@@ -371,9 +371,7 @@ def dataset(args: argparse.Namespace) -> int:
     root = 0
     hosts_cfg = cfg.get("hosts") or {}
     dta_states = hosts_cfg.get("dta_states") or {}
-    meta = load_metadata(
-        args.metadata, args.full_metadata, dta_states, hosts_cfg.get("dta_other")
-    )
+    meta = load_metadata(args.metadata, args.full_metadata, dta_states, hosts_cfg.get("dta_other"))
 
     tips = [n for n in nodes if n["is_tip"]]
 
