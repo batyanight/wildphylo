@@ -46,6 +46,24 @@ RATE_FLOOR, RATE_CEILING = 1e-9, 1e-1
 
 
 DEFAULT_TREE_SEED = 20260819  # the same fixed seed subsampling uses
+DEFAULT_BURNIN_FRACTION = 0.10  # what the gates use when beast.burnin_fraction is absent
+
+
+def burnin_percent(fraction: Any) -> int:
+    """Whole-percent burn-in for logcombiner -burnin, from beast.burnin_fraction.
+
+    int(0.29 * 100) is 28, so the conversion rounds, and refuses a fraction that
+    is not a whole percent (0.125) instead of silently shifting it (home#516).
+    """
+    if isinstance(fraction, bool) or not isinstance(fraction, (int, float)):
+        raise TypeError(f"beast.burnin_fraction must be a number, got {fraction!r}")
+    pct = round(fraction * 100)
+    if abs(fraction * 100 - pct) > 1e-6 or not 0 <= pct < 100:
+        raise ValueError(
+            f"beast.burnin_fraction = {fraction!r} must be a whole percent in "
+            "[0, 0.99] (logcombiner -burnin takes an integer percentage)"
+        )
+    return pct
 
 
 class ConfigError(Exception):
@@ -369,6 +387,11 @@ def _finish(
 
     # --- beast ---
     b = cfg["beast"]
+    if "burnin_fraction" in b:
+        try:
+            burnin_percent(b["burnin_fraction"])
+        except (TypeError, ValueError) as exc:
+            errors.append(str(exc))
     clock_model = b.get("clock_model", "relaxed_lognormal")
     if clock_model not in CLOCK_MODELS:
         errors.append(

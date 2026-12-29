@@ -520,7 +520,7 @@ rule mcc_tree:
                        seed=config["beast"]["seeds"]),
         conv = rules.convergence.output.json,
     output: mcc = L.mcc_tree("{locus}")
-    params: burnin = lambda w: int(config["beast"]["burnin_fraction"] * 100)
+    params: burnin = lambda w: cfgmod.burnin_percent(config["beast"].get("burnin_fraction", cfgmod.DEFAULT_BURNIN_FRACTION))
     log: L.log("08c_mcc_{locus}")
     shell:
         # BEAST2 syntax: logcombiner detects tree files itself (no -trees flag),
