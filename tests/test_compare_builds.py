@@ -414,3 +414,85 @@ def test_a_per_clade_gate_is_still_keyed_by_its_directory(mod, tmp_path):
     (b / "beast" / "seg2").mkdir(parents=True)
     (b / "beast" / "seg2" / "convergence.json").write_text(json.dumps({"verdict": "pass"}))
     assert mod.gate_verdicts(b) == {"convergence:seg2": "pass"}
+
+
+# --- a multi-locus build compares the same locus (home#525) ------------------
+
+BTV_CONFIG = ROOT / "config" / "pathogen" / "btv.yaml"
+
+
+def _locus_build(root, date, roots):
+    """A dated build with one Auspice dataset per locus; ``roots`` maps locus to root date."""
+    b = make_build(root, date, accs=["A"])
+    (b / "auspice").mkdir(exist_ok=True)
+    for locus, tmrca in roots.items():
+        (b / "auspice" / f"btv-phylodynamics_{locus}.json").write_text(json.dumps(auspice(tmrca)))
+    return b
+
+
+def _compare_locus(tmp_path, locus):
+    root = tmp_path / "builds" / "btv"
+    _locus_build(root, "20260101", {"seg10": 1850.0, "seg2": 1998.0})
+    _locus_build(root, "20260201", {"seg10": 1851.0, "seg2": 1999.0})
+    out_json = tmp_path / "cmp.json"
+    argv = ["gates", "compare", "--config", str(BTV_CONFIG), "--locus", locus]
+    argv += ["--build-dir", str(root / "20260201"), "--out-json", str(out_json)]
+    rc = cli.main(argv)
+    return rc, json.loads(out_json.read_text())
+
+
+def test_a_multi_locus_compare_uses_the_same_locus_in_the_previous_build(tmp_path):
+    """seg2 moved one year; seg10's root of 1850 in the previous build is not its past."""
+    rc, doc = _compare_locus(tmp_path, "seg2")
+    tmrca = [f for f in doc["findings"] if f["area"] == "tmrca"]
+    assert len(tmrca) == 1
+    assert "1998.0 -> 1999.0" in tmrca[0]["message"]
+    assert doc["verdict"] != "regression"
+    assert rc == 0
+
+
+def test_a_multi_locus_compare_works_for_the_alphabetically_first_locus_too(tmp_path):
+    _rc, doc = _compare_locus(tmp_path, "seg10")
+    tmrca = [f for f in doc["findings"] if f["area"] == "tmrca"]
+    assert "1850.0 -> 1851.0" in tmrca[0]["message"]
+
+
+def test_no_matching_previous_locus_is_a_note_not_a_guess(tmp_path):
+    """The previous build has only other loci: say the TMRCA was not compared."""
+    root = tmp_path / "builds" / "btv"
+    _locus_build(root, "20260101", {"seg10": 1850.0, "seg3": 1900.0})
+    _locus_build(root, "20260201", {"seg10": 1851.0, "seg2": 1999.0})
+    out_json = tmp_path / "cmp.json"
+    argv = ["gates", "compare", "--config", str(BTV_CONFIG), "--locus", "seg2"]
+    argv += ["--build-dir", str(root / "20260201"), "--out-json", str(out_json)]
+    assert cli.main(argv) == 0
+    doc = json.loads(out_json.read_text())
+    tmrca = [f for f in doc["findings"] if f["area"] == "tmrca"]
+    assert [f["level"] for f in tmrca] == ["note"]
+    assert "could not be compared" in tmrca[0]["message"]
+
+
+def test_a_single_other_locus_in_the_previous_build_is_not_used_for_a_multi_locus_build(tmp_path):
+    """Previous build finished only seg10: seg2's root is not compared against it."""
+    root = tmp_path / "builds" / "btv"
+    _locus_build(root, "20260101", {"seg10": 1850.0})
+    _locus_build(root, "20260201", {"seg10": 1851.0, "seg2": 1999.0})
+    out_json = tmp_path / "cmp.json"
+    argv = ["gates", "compare", "--config", str(BTV_CONFIG), "--locus", "seg2"]
+    argv += ["--build-dir", str(root / "20260201"), "--out-json", str(out_json)]
+    assert cli.main(argv) == 0
+    doc = json.loads(out_json.read_text())
+    tmrca = [f for f in doc["findings"] if f["area"] == "tmrca"]
+    assert [f["level"] for f in tmrca] == ["note"]
+    assert "could not be compared" in tmrca[0]["message"]
+
+
+def test_an_unreadable_explicit_previous_is_an_error_not_a_reroute(tmp_path):
+    root = tmp_path / "cdv"
+    make_build(root, "20260901", accs=["A"], tmrca=1965.0)
+    make_build(root, "20261001", accs=["A"])
+    cur, bad = tmp_path / "current.json", tmp_path / "broken.json"
+    cur.write_text(json.dumps(auspice(1964.8)))
+    bad.write_text("{not json")
+    argv = ["gates", "compare", "--builds-dir", str(root), "--current", str(cur)]
+    assert cli.main([*argv, "--previous", str(bad)]) == 1
