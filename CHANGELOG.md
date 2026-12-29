@@ -23,6 +23,11 @@ changed number are in `docs/DECISIONS.md`.
   committed temporal reports (builds/cdv-1200, cdv-clades, cdv-smoke) carry
   that wrong 0% and are not regenerated here. `datepolicy.recommend` also
   counts precision `none` as imprecise (home#520).
+* A host string that names a host and a specimen ("Bos taurus, blood", "lung of
+  Ovis aries") now resolves through the host table. The specimen-type guard
+  runs only when no table rule matches, so a rule such as `cell culture` can
+  fire. Records that were dropped as `host_unresolved` for this reason are
+  kept (home#523).
 * The temporal comparison gate reads `r_squared` and `slope` from
   `regressions[0]` of the temporal report, which is where the report writes
   them. Before this the comparison read two top-level keys that no report has,

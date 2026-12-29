@@ -176,3 +176,32 @@ def test_genus_only_host_stays_unresolved(table):
 def test_punctuation_is_normalised(table):
     assert normalize_host("Procyon lotor;", table).group == "procyonid"
     assert normalize_host("raccoon,  wild", table).group == "procyonid"
+
+
+def test_host_named_alongside_specimen_type_still_resolves(table):
+    """home#523: the specimen guard must not discard a string that also names a host."""
+    cases = {
+        "brain tissue from Vulpes vulpes": "wild_canid",
+        "Vulpes_vulpes, lung": "wild_canid",
+        "dog blood": "domestic_dog",
+        "Canis lupus familiaris, lung": "domestic_dog",
+        "lung of raccoon": "procyonid",
+    }
+    for s, group in cases.items():
+        m = normalize_host(s, table)
+        assert m.group == group, s
+        assert not m.ambiguous, s
+
+
+def test_host_rule_for_a_specimen_string_can_fire(tmp_path):
+    """home#523: a deliberate rule for 'cell culture' must not be dead."""
+    p = tmp_path / "hosts.tsv"
+    p.write_text("cell culture\tcell culture\tlab\n")
+    m = normalize_host("cell culture", load_host_table(p))
+    assert m.group == "lab"
+    assert m.reason == ""
+
+
+def test_pure_specimen_string_with_no_matching_rule_is_still_not_a_host(table):
+    for s in ["lung", "blood", "brain tissue"]:
+        assert normalize_host(s, table).reason == "sample_type_not_a_host", s
