@@ -1766,6 +1766,33 @@ def _current_dataset(b: Build) -> Path | None:
     return path
 
 
+def _previous_auspice(prev: Path, current: Path | None) -> Any:
+    """The previous build's Auspice JSON for the same dataset as ``current``, or None.
+
+    A multi-locus build has one dataset per locus, so "the first JSON in the
+    directory" can be another locus and its root date is not a past value of this
+    one. Take the file with the current dataset's name. Only when the previous
+    build holds exactly one dataset is that one used whatever it is called (the
+    single-locus case, and a current file named by hand). With several datasets
+    and no match nothing is compared and the report says so.
+    """
+    candidates = sorted(prev.glob("auspice/*.json"))
+    if current is not None:
+        named = [p for p in candidates if p.name == current.name]
+        if named:
+            return read_json(named[0])
+    if len(candidates) == 1:
+        return read_json(candidates[0])
+    if candidates:
+        log.info(
+            "no dataset named %s among %d in %s/auspice; comparing without a previous TMRCA",
+            current.name if current else "the current one",
+            len(candidates),
+            prev,
+        )
+    return None
+
+
 def add_arguments_compare(parser: argparse.ArgumentParser) -> None:
     """Flags of ``wildphylo gates compare``."""
     add_build_dir_arguments(parser)
@@ -1902,12 +1929,13 @@ def compare(args: argparse.Namespace) -> int:
     if args.current and cur_doc is None:
         log.error("could not read %s as JSON", args.current)
         return 1
-    prev_doc = read_json(args.previous) if args.previous else None
-    if prev_doc is None:
-        for p in sorted(prev.glob("auspice/*.json")):
-            prev_doc = read_json(p)
-            if prev_doc:
-                break
+    if args.previous:
+        prev_doc = read_json(args.previous)
+        if prev_doc is None:
+            log.error("could not read %s as JSON", args.previous)
+            return 1
+    else:
+        prev_doc = _previous_auspice(prev, args.current)
 
     c = compare_builds(
         prev,
