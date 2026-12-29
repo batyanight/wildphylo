@@ -681,3 +681,38 @@ def test_qc_refuses_an_unparsable_config(curated, tmp_path, caplog):
     r = run_cli(*("align", "qc", "--aln", curated["aln"], "--config", bad, "--outdir", tmp_path))
     assert r.returncode == 2
     assert "unparsable.yaml" in caplog.text
+
+
+def test_subsample_keeps_date_uncertainty_for_beast_xml(curated, tmp_path):
+    """
+    Regression (home#521). `beast xml` reads per-tip uncertainty from the
+    subsample metadata. subsample dropped `date_uncertainty_years`, so
+    uncertainty_map() was empty and interval tip dating fell back to fixed
+    midpoints, while the XML header still said `interval`.
+    """
+    from wildphylo.stages.beast import uncertainty_map
+
+    curated_meta = pd.read_csv(curated["meta"], sep="\t")
+    assert "date_uncertainty_years" in curated_meta.columns
+    out_meta = tmp_path / "sub_metadata.tsv"
+    r = run_cli(
+        *("beast", "subsample", "--mode", "global", "--aln", curated["aln"]),
+        *("--metadata", curated["meta"], "--target", "50"),
+        *("--config", ROOT / "tests/fixtures/configs/cdv.yaml"),
+        *("--out-aln", tmp_path / "sub.fasta", "--out-meta", out_meta),
+    )
+    assert r.returncode == 0, r.stderr[-1500:]
+    sub = pd.read_csv(out_meta, sep="\t")
+    assert "date_uncertainty_years" in sub.columns
+    expected = {
+        str(a).split(".")[0]: u
+        for a, u in zip(
+            curated_meta["accession"], curated_meta["date_uncertainty_years"], strict=True
+        )
+    }
+    for acc, u in zip(sub["accession"], sub["date_uncertainty_years"], strict=True):
+        assert u == pytest.approx(expected[str(acc).split(".")[0]])
+    labels = list(sub["label"])
+    want = {lbl for lbl in labels if expected[lbl.split("|")[0]] > 0.01}
+    assert want, "fixture has no imprecise dates; the test would prove nothing"
+    assert set(uncertainty_map(out_meta, labels)) == want
