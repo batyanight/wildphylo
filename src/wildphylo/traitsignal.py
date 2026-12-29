@@ -65,9 +65,9 @@ Run `wildphylo beast state-through-time` as well; the two answer different quest
 Ambiguous tips
 --------------
 Tips whose state is unknown (the '?' that 07 assigns to host groups absent from
-hosts.dta_states) carry no information about clustering and are PRUNED before
-the statistics are computed, not counted as a state of their own. Treating '?'
-as a state would invent a sixth host group that clusters perfectly by
+hosts.dta_states when hosts.dta_other is null) carry no information
+about clustering and are PRUNED before the statistics are computed, not counted
+as a state of their own. Treating '?' as a state would invent a sixth host group that clusters perfectly by
 construction, because the tips that have it are the ones nobody classified.
 """
 

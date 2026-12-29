@@ -162,7 +162,7 @@ The Snakefile never passes `--allow-fail`, `--exit-nonzero-on-fail` or `--requir
 ### 4.6 Trait signal gate
 
 - Applies when `beast.discrete_trait.enabled` and `signal_gate` (default true).
-- Reads the posterior trees of every seed (burn-in `beast.burnin_fraction`, thinned, at most 1000 trees by default). Trait states come from `--traits` or from the tip label field, collapsed through `hosts.dta_states`; an unmapped host becomes `?` and the tip is pruned.
+- Reads the posterior trees of every seed (burn-in `beast.burnin_fraction`, thinned, at most 1000 trees by default). Trait states come from `--traits` or from the tip label field, collapsed through `hosts.dta_states`; an unmapped host is pooled into `hosts.dta_other` when that is set, and becomes `?` and the tip is pruned only when `hosts.dta_other` is null.
 - Writes `beast/<locus>/trait_signal.json` and `.md`. JSON fields: n_trees, n_tips, n_pruned, states, state_counts, n_permutations, ai and ps (each with name, observed, null_mean, null_lo, null_hi, p, direction), mc (per state), verdict, reasons, polytomies.
 - Statistics: association index (AI), parsimony score (PS) and monophyletic clade size (MC), against a tip-label randomisation null.
 - Verdict (`traitsignal.py`): pass if AI p and PS p are both below alpha (0.05); weak if one is; fail if neither. A pass is downgraded to weak if no state has an MC p below 0.05. The MC threshold is fixed at 0.05 and ignores `--alpha`. Fewer than two states raises `ValueError` (`traitsignal.py`). So do a trait mapping that matches no tip label, and tip labels with no field at the requested index (`gates.py`). The step does not catch these, so it exits 1 with a traceback regardless of `on_no_signal`.
