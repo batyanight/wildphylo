@@ -16,6 +16,11 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
+* `wildphylo gates trait-signal` honours `hosts.dta_other`. `beast xml` pools
+  host groups missing from `hosts.dta_states` into that state, but the gate
+  turned them into '?' and pruned their tips, so it tested fewer states and
+  tips than BEAST ran and could fail (or clear) a design BEAST never saw. With
+  `dta_other: null` the tips are still pruned (home#524).
 * `wildphylo gates temporal --metadata` now finds each tip's date precision.
   It keyed the table on `strain` (empty in `metadata_clean.tsv`) and looked up
   the whole `ACCESSION|group|year` label, so every tip was "unknown", the

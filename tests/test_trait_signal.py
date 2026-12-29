@@ -543,3 +543,56 @@ def test_build_dir_without_a_locus_is_a_usage_error(tmp_path):
     layout = _trait_build(tmp_path)
     argv = ["gates", "trait-signal", "--config", str(CDV_CONFIG), "--build-dir", str(layout.root)]
     assert cli.main(argv) == 2
+
+
+def _pooled_design(tmp_path, other):
+    """Ten dog and lion tips that alternate, plus ten 'pinniped' tips in one clade.
+
+    ``dog`` and ``lion`` are mapped by ``hosts.dta_states``; ``pinniped`` is not,
+    so it is pooled into ``hosts.dta_other`` when that names a state.
+    """
+
+    def ladder(labels):
+        s = labels[0] + ":0.01"
+        for lab in labels[1:]:
+            s = f"({s},{lab}:0.01):0.01"
+        return s
+
+    alt = ["dog", "lion"] * 5
+    mixed = [f"A{i:02d}|{alt[i]}|{2000 + i}" for i in range(10)]
+    pinn = [f"P{i:02d}|pinniped|{2000 + i}" for i in range(10)]
+    trees = tmp_path / "post.trees"
+    trees.write_text("\n".join([f"({ladder(mixed)},{ladder(pinn)});"] * 20) + "\n")
+    cfg = tmp_path / "cfg.yaml"
+    cfg.write_text(
+        "id: cdv\nhosts:\n  dta_states:\n    dog: domestic_dog\n    lion: wild_felid\n"
+        f"  dta_other: {other}\n"
+    )
+    out = tmp_path / "ts.json"
+    argv = ["gates", "trait-signal", "--trees", str(trees), "--config", str(cfg)]
+    argv += ["--burnin", "0", "--permutations", "50", "--seed", "1", "--out-json", str(out)]
+    return argv, out
+
+
+def test_trait_signal_keeps_the_dta_other_state_beast_ran(tmp_path):
+    """the gate tests the hosts.dta_other state BEAST ran (home#524)."""
+    import json
+
+    argv, out = _pooled_design(tmp_path, "wild_other")
+    assert cli.main(argv) == 0
+    doc = json.loads(out.read_text())
+    assert doc["states"] == ["domestic_dog", "wild_felid", "wild_other"]
+    assert doc["state_counts"]["wild_other"] == 10
+    assert doc["n_tips"] == 20
+    assert doc["n_pruned"] == 0
+
+
+def test_trait_signal_still_prunes_unmapped_groups_when_dta_other_is_null(tmp_path):
+    import json
+
+    argv, out = _pooled_design(tmp_path, "null")
+    assert cli.main(argv) == 0
+    doc = json.loads(out.read_text())
+    assert doc["states"] == ["domestic_dog", "wild_felid"]
+    assert doc["n_tips"] == 10
+    assert doc["n_pruned"] == 10

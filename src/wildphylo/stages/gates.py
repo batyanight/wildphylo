@@ -989,16 +989,20 @@ def trait_signal(args: argparse.Namespace) -> int:
     log.info("tip states from %s", src)
 
     # Collapse through hosts.dta_states so the tested states match the model's.
-    # A host group absent from the map becomes '?', exactly as `beast xml` does
-    # it, and those tips are pruned rather than made into a state of their own.
+    # A host group absent from the map is pooled into hosts.dta_other when that
+    # names a state, exactly as `beast xml` does it (_discrete_trait). Only when
+    # it is null does the group become '?' and its tips get pruned rather than
+    # made into a state of their own.
     if args.config:
         import yaml
 
         cfg = yaml.safe_load(args.config.read_text())
-        dta = (cfg.get("hosts") or {}).get("dta_states") or {}
+        hosts_cfg = cfg.get("hosts") or {}
+        dta = hosts_cfg.get("dta_states") or {}
+        other = hosts_cfg.get("dta_other") or "?"
         if dta:
             before = sorted(set(states.values()))
-            states = {k: dta.get(v, "?") for k, v in states.items()}
+            states = {k: dta.get(v, other) for k, v in states.items()}
             after = sorted(set(states.values()) - {"?"})
             log.info(
                 "collapsed via hosts.dta_states: %d group(s) -> %d state(s) %s",
