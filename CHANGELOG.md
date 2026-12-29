@@ -16,6 +16,13 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
+* `wildphylo gates temporal --metadata` now finds each tip's date precision.
+  It keyed the table on `strain` (empty in `metadata_clean.tsv`) and looked up
+  the whole `ACCESSION|group|year` label, so every tip was "unknown", the
+  year-only share was always 0% and the year-only note never fired. The three
+  committed temporal reports (builds/cdv-1200, cdv-clades, cdv-smoke) carry
+  that wrong 0% and are not regenerated here. `datepolicy.recommend` also
+  counts precision `none` as imprecise (home#520).
 * A host string that names a host and a specimen ("Bos taurus, blood", "lung of
   Ovis aries") now resolves through the host table. The specimen-type guard
   runs only when no table rule matches, so a rule such as `cell culture` can
