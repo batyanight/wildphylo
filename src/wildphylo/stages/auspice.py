@@ -55,6 +55,7 @@ def load_metadata(
     sub_path: Path | None,
     full_path: Path | None,
     dta_states: dict[str, str] | None = None,
+    dta_other: str | None = None,
 ) -> dict[str, dict[str, str]]:
     """Map each taxon label to its attributes, joining subsampled and full metadata."""
     meta: dict[str, dict[str, str]] = {}
@@ -79,7 +80,13 @@ def load_metadata(
         # node carries the trait state (felid), so Auspice renders them as
         # different categories and the colouring implies a transition at every tip.
         raw_host = r.get("host_group", "")
-        host = (dta_states or {}).get(raw_host, raw_host) if dta_states else raw_host
+        # A group with no dta_states entry was pooled into hosts.dta_other by
+        # `beast xml`, so that is the state BEAST reconstructed. Falling back to
+        # the raw group would publish a state the model never had (home#527).
+        # With dta_other null `beast xml` refuses, so the raw group is kept.
+        host = raw_host
+        if dta_states:
+            host = dta_states.get(raw_host) or dta_other or raw_host
         meta[lab] = {
             "accession": acc,
             "host": host,
@@ -362,8 +369,9 @@ def dataset(args: argparse.Namespace) -> int:
         log.error("ERROR reading %s: %s", args.mcc, read_error)
         return 1
     root = 0
-    dta_states = (cfg.get("hosts") or {}).get("dta_states") or {}
-    meta = load_metadata(args.metadata, args.full_metadata, dta_states)
+    hosts_cfg = cfg.get("hosts") or {}
+    dta_states = hosts_cfg.get("dta_states") or {}
+    meta = load_metadata(args.metadata, args.full_metadata, dta_states, hosts_cfg.get("dta_other"))
 
     tips = [n for n in nodes if n["is_tip"]]
 

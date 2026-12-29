@@ -6,6 +6,7 @@ clock. A gate that always passes is worse than no gate, because it launders
 a guess into a result.
 """
 
+import json
 import random
 from pathlib import Path
 
@@ -266,3 +267,53 @@ def test_build_dir_without_a_locus_or_config_is_a_usage_error(tmp_path):
 
 def test_without_build_dir_the_tree_and_output_are_still_required(tmp_path):
     assert cli.main(["gates", "temporal", "--out-json", str(tmp_path / "r.json")]) == 2
+
+
+def test_precision_joins_to_pipe_labelled_tips_when_strain_is_empty(tmp_path):
+    """curate writes an empty `strain` and tips named ACCESSION|group|year (home#520)."""
+    n = 20
+    rows = ["accession\tstrain\thost_group\tdecimal_year\tdate_precision"]
+    tips = []
+    for i in range(n):
+        acc = f"AY{100000 + i}"
+        dec = 2000 + i + 0.5
+        rows.append(f"{acc}.1\t\tdomestic_dog\t{dec:.3f}\tyear")
+        tips.append(f"{acc}|domestic_dog|{dec:.3f}:{0.0005 * (i + 1):.6f}")
+    meta = tmp_path / "meta.tsv"
+    meta.write_text("\n".join(rows) + "\n")
+    tree = tmp_path / "tree.nwk"
+    tree.write_text("(" + ",".join(tips) + ");")
+    out = tmp_path / "t.json"
+    rc = cli.main(
+        [
+            *["gates", "temporal", "--tree", str(tree), "--metadata", str(meta)],
+            *["--out-json", str(out), "--no-midpoint-root", "--permutations", "50"],
+        ]
+    )
+    assert rc == 0
+    doc = json.loads(out.read_text())
+    assert doc["precision_counts"] == {"year": n}
+    assert doc["frac_year_only"] == 1.0
+    assert any("year-only" in note for note in doc["notes"])
+
+
+def test_precision_joins_on_the_isolate_key_for_a_multi_locus_build(tmp_path):
+    """With several loci curate labels tips by the strain or isolate, spaces made underscores."""
+    rows = ["accession\tstrain\tisolate\thost_group\tdecimal_year\tdate_precision"]
+    tips = []
+    for i in range(6):
+        dec = 2001 + i + 0.5
+        rows.append(f"AB{i}.1\t\tstrain {i}\tdog\t{dec:.3f}\tmonth")
+        tips.append(f"strain_{i}|dog|{dec:.3f}:{0.001 * (i + 1):.4f}")
+    meta = tmp_path / "meta.tsv"
+    meta.write_text("\n".join(rows) + "\n")
+    tree = tmp_path / "tree.nwk"
+    tree.write_text("(" + ",".join(tips) + ");")
+    out = tmp_path / "t.json"
+    cli.main(
+        [
+            *["gates", "temporal", "--tree", str(tree), "--metadata", str(meta)],
+            *["--out-json", str(out), "--no-midpoint-root", "--permutations", "50"],
+        ]
+    )
+    assert json.loads(out.read_text())["precision_counts"] == {"month": 6}

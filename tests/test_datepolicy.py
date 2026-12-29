@@ -166,3 +166,10 @@ def test_cdv_clade3_profile_recommends_interval():
     assert r.policy == "interval"
     assert r.resolvable_subs == pytest.approx(1.56, abs=0.05)
     assert r.seasonality_p is not None and r.seasonality_p > 0.05
+
+
+def test_precision_none_counts_as_imprecise():
+    """A failed date parse is as imprecise as a missing one (home#520)."""
+    years = [2000 + 0.1 * i for i in range(20)]
+    r = recommend(years, ["none"] * 20, alignment_length=1800, clock_rate=8.5e-4)
+    assert r.n_imprecise == 20

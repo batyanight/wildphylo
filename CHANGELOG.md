@@ -21,6 +21,53 @@ changed number are in `docs/DECISIONS.md`.
   dataset` no longer returns 1 for a build with nothing to compare against
   (part of #12). `rule all` still does not request the comparison: that is an
   open decision, not changed here.
+* `wildphylo config validate` reports an explicit null top-level section
+  (`temporal_signal: null`, `hosts: null`, and the other sections it reads) as
+  an error naming the key. It raised a TypeError or AttributeError, or for
+  `virus`, `segments` and `references` accepted the null silently
+  (home#517, wildphylo#15, "Validator robustness").
+* The `mcc_tree` rule passes `logcombiner -burnin` the exact percentage of
+  `beast.burnin_fraction` (0.29 gives 29, not 28; it was `int(f * 100)`). A
+  fraction that is not a whole percent, such as 0.125, is now a validation error.
+  A missing key uses 0.10, as the gates do. Shipped configs set 0.10, so no
+  shipped result changes (home#516, wildphylo#15, "Numeric and template drift").
+* Curation applies the minimum-length exclusion and the overlength check to
+  multi-locus configs, not only to single-locus ones. A record is excluded when
+  none of its loci is within bounds; if one locus is in bounds, the record is
+  kept and only the out-of-bounds sequence is dropped from that locus's FASTA
+  (home#519).
+* `auspice dataset` publishes a tip whose host group has no `hosts.dta_states`
+  entry as `hosts.dta_other`, the state BEAST reconstructed, instead of the raw
+  group (home#527).
+* `wildphylo gates compare` takes the previous build's Auspice JSON by the name
+  of the current dataset. It took the alphabetically first JSON in the previous
+  build's `auspice/`, so on a multi-locus build it compared one locus's TMRCA
+  with another's and reported the difference as a shift. With several datasets
+  and no name match it now compares nothing and the report says so, and a
+  multi-locus current build never takes a differently named single dataset. An
+  unreadable `--previous` is an error (exit 1) instead of a silent reroute
+  (home#525).
+* A unary node in a posterior tree (an extra single-child node, or a unary stem
+  above the root) is now passed through instead of becoming a node whose left
+  and right child are the same. The trait-signal statistics no longer count
+  its tips twice (home#528).
+* `wildphylo gates trait-signal` honours `hosts.dta_other`. `beast xml` pools
+  host groups missing from `hosts.dta_states` into that state, but the gate
+  turned them into '?' and pruned their tips, so it tested fewer states and
+  tips than BEAST ran and could fail (or clear) a design BEAST never saw. With
+  `dta_other: null` the tips are still pruned (home#524).
+* `wildphylo gates temporal --metadata` now finds each tip's date precision.
+  It keyed the table on `strain` (empty in `metadata_clean.tsv`) and looked up
+  the whole `ACCESSION|group|year` label, so every tip was "unknown", the
+  year-only share was always 0% and the year-only note never fired. The three
+  committed temporal reports (builds/cdv-1200, cdv-clades, cdv-smoke) carry
+  that wrong 0% and are not regenerated here. `datepolicy.recommend` also
+  counts precision `none` as imprecise (home#520).
+* A host string that names a host and a specimen ("Bos taurus, blood", "lung of
+  Ovis aries") now resolves through the host table. The specimen-type guard
+  runs only when no table rule matches, so a rule such as `cell culture` can
+  fire. Records that were dropped as `host_unresolved` for this reason are
+  kept (home#523).
 * The temporal comparison gate reads `r_squared` and `slope` from
   `regressions[0]` of the temporal report, which is where the report writes
   them. Before this the comparison read two top-level keys that no report has,

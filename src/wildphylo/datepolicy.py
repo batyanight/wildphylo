@@ -137,7 +137,7 @@ def recommend(
     recommendation is downgraded to 'marginal'.
     """
     n = len(decimal_years)
-    imprecise_kinds = {"year", "range", "unknown"}
+    imprecise_kinds = {"year", "range", "unknown", "none"}
     imprecise = [p in imprecise_kinds for p in precisions]
     n_imp = sum(imprecise)
     frac = n_imp / n if n else 0.0

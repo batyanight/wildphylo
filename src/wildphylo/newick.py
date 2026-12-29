@@ -442,6 +442,11 @@ def to_topology(nodes: list[Node]) -> Topology:
             stack.extend((c, False) for c in reversed(nd["children"]))
         else:
             kids = [made[c] for c in nd["children"]]
+            if len(kids) == 1:
+                # A unary node adds no tips and no structure: stand it in for
+                # its child. Giving it left == right double-counted the child.
+                made[i] = kids[0]
+                continue
             if len(kids) > 2:
                 n_poly += 1
             # left-deep resolution of any multifurcation

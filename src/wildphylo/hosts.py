@@ -168,13 +168,14 @@ def normalize_host(raw: str, rules: list[HostRule]) -> HostMatch:
     if not text:
         return HostMatch("", "unknown", True, reason="empty_host_field")
 
-    # GenBank's /isolation_source is read as a fallback for /host, so clinical
-    # sample types leak in. They describe the specimen, not the animal, and
-    # must not be matched against the host table or sent to review as if a
-    # pattern were missing.
-    if SAMPLE_TYPE_RE.fullmatch(text.lower()):
-        return HostMatch("", "unknown", True, reason="sample_type_not_a_host")
     for r in rules:
         if r.regex.search(text):
             return HostMatch(r.canonical, r.group, False, r.pattern)
+    # GenBank's /isolation_source is read as a fallback for /host, so clinical
+    # sample types leak in. They describe the specimen, not the animal, and must
+    # not be sent to review as if a pattern were missing. The guard runs only
+    # after the host table: a string that names a host ("Bos taurus, blood") or
+    # a deliberate table rule ("cell culture") wins over the specimen word.
+    if SAMPLE_TYPE_RE.fullmatch(text.lower()):
+        return HostMatch("", "unknown", True, reason="sample_type_not_a_host")
     return HostMatch("", "unknown", True, reason="no_pattern_matched")

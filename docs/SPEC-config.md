@@ -18,7 +18,7 @@ Three things this contract does not promise:
 
 Loading. `config.load()` (config.py:42) parses the YAML, adds `_path`, calls `validate()`, raises `ConfigError` listing every error, and otherwise stores the warnings in `cfg["_warnings"]` (config.py:49-54). The Snakefile does not call `load()`. Snakemake's `--configfile` loads the YAML itself, so the Snakefile sets `config["_path"]` from `workflow.configfiles[0]` (Snakefile:39), calls `cfgmod.validate(config)` (Snakefile:41), raises `WorkflowError` on errors (:43) and logs warnings to the Snakemake logger (:45-46). It never sets `_warnings`; the provenance rule records the module-level `warnings` list (Snakefile:626). `_path` and `_warnings` are injected by code and must not appear in a config file.
 
-Paths. A relative path in a config (`hosts.table`, `references.table`, `exclude.vaccine_patterns_file`) resolves through `resolve_path` (config.py:57): absolute as given, else relative to the working directory, else relative to each ancestor of the config file, nearest first. `exclude.vaccine_patterns_file` is read without `resolve_path` (curate.py:371-372), so it resolves from the working directory only. The same limit applies to `hosts.table` in a Snakemake run: the curate rule takes the raw value as a Snakemake input (`config["hosts"]["table"]`, Snakefile:245), so a relative `hosts.table` that `resolve_path` would find through a config-file ancestor can still be a missing input when the working directory is not the repo root. Read from the code, not reproduced in a run. Run Snakemake from the repo root, or use absolute paths.
+Paths. A relative path in a config (`hosts.table`, `references.table`, `exclude.vaccine_patterns_file`) resolves through `resolve_path` (config.py:57): absolute as given, else relative to the working directory, else relative to each ancestor of the config file, nearest first. `exclude.vaccine_patterns_file` is read through `resolve_path` in `_curate`. A limit remains for `hosts.table` in a Snakemake run: the curate rule takes the raw value as a Snakemake input (`config["hosts"]["table"]`, Snakefile:245), so a relative `hosts.table` that `resolve_path` would find through a config-file ancestor can still be a missing input when the working directory is not the repo root. Read from the code, not reproduced in a run. Run Snakemake from the repo root, or use absolute paths.
 
 ## What must be present
 
@@ -93,16 +93,16 @@ Keys of `locus`, and of each entry of `loci`:
 | `name` | string | S | none | unique across `loci` (config.py:164) | Snakefile:84-88; becomes the `{locus}` wildcard |
 | `aliases` | list of strings | V | none | at least one | config.py:254, :269; curate.py:115 |
 | `expected_length` | int | no | none | any | curate.py:127, :158, :482, :661; config.py:286 |
-| `min_usable_length` | int | no | 300 at curate.py:163 and :481, but 0 at :145 | any | curate.py:145, :163, :481 |
+| `min_usable_length` | int | no | 300 at curate.py:177 and :507, but 0 at :159 | any | curate.py:159, :177, :507 |
 | `length_tolerance` | float | no | 0.15 | any | curate.py:161 |
 | `annotation_overlength_tolerance` | float | no | 0.02 | any | curate.py:142 |
 | `coordinate_reference.accession` | string or null | no | null | any | validate() only (config.py:294-299). Warns when unset. Never used to choose the annotation reference (see "Defect list A", coordinate-reference note). |
 | `coordinate_reference.cds` | `[start, end]` | no | null | two ints, span a multiple of 3 | validate() only (config.py:274-293). Error if the span is not a multiple of 3 or the pair is not integers. A list of any other length (for example three elements) is silently ignored (config.py:276, `len(cds) == 2`). |
 | `product`, `coordinate_reference.strain`, `coordinate_reference.lineage` | string | no | not read | Defect list A |
 
-Defect in the code: `min_usable_length` has two defaults. curate.py:163 and :481 use 300 and curate.py:145 uses 0. The three sites sit on distinct paths. curate.py:145 is the annotation-extraction branch, reached only inside `if expected:`; with the default 0 the `_too_short` tag can never fire. curate.py:163 is the description plus length-heuristic fallback. curate.py:481 is the post-extraction short-record flag, applied only when one locus is analysed (`len(loci) == 1`). A config that omits the key therefore gets no too-short annotation tag but does get the 300-nt exclusion.
+Defect in the code: `min_usable_length` has two defaults. curate.py:177 and :507 use 300 and curate.py:159 uses 0. The three sites sit on distinct paths. curate.py:159 is the annotation-extraction branch, reached only inside `if expected:`; with the default 0 the `_too_short` tag can never fire. curate.py:177 is the description plus length-heuristic fallback. curate.py:507 is the post-extraction short-record flag, applied to every config. With several loci a record is excluded only when none of its loci is within bounds; otherwise the out-of-bounds sequence is dropped from that locus's FASTA alone. A config that omits the key therefore gets no too-short annotation tag but does get the 300-nt exclusion.
 
-Two more hardcoded length rules in curate.py. The `needs_review` flag `length_implausible` uses a fixed 1.15 times `expected_length` cap (curate.py:490), independent of `length_tolerance` and `annotation_overlength_tolerance`. It and the short-record flag (:484-485) apply only when one locus is analysed.
+Two more hardcoded length rules in curate.py. The `needs_review` flag `length_implausible` uses a fixed 1.15 times `expected_length` cap (curate.py:515), independent of `length_tolerance` and `annotation_overlength_tolerance`. It and the short-record flag (:507-517) apply to every config, with the multi-locus rule above.
 
 Keys that `validate()` checks only on an entry of `loci`. The code also reads `segment`, `clock_rate_prior`, `clock_rate_source` and `imprecise_date_policy` from a single `locus` block (curate.loci_of returns `dict(cfg["locus"])`, curate.py:253; beast._locus_config does the same, beast.py:987; beast.py:1132 and beastxml.py:37-40 then read them), but validate() does not check them there (config.py:209-234 is in the `loci` branch), so a bad prior or policy on a single `locus` is accepted unchecked:
 
@@ -151,13 +151,13 @@ Read only when `loci` is set. In validate() the checks run only when `virus.segm
 | `hosts.wild_groups` | list of host groups | no | the CDV carnivore set (see below) | groups the table produces; others warn. `wild_groups: null` crashes validate() with a TypeError (the loop at config.py:328 iterates `None`). Write `[]` or omit the key. | beast.py:129-141, :419-425 |
 | `hosts.reservoir_candidates` | list of host groups | no | not read | validated only (config.py:331-335) | Defect list A |
 | `hosts.min_group_size` | int | no | 5 | any | preflight.py:194, inside `check_trait_states`, which no pipeline code calls (see below). Dead in a build. |
-| `hosts.dta_states` | mapping group to state | no | each host group is its own state | keys the table does not produce warn. A host group absent from the map becomes `?` (ambiguous), not a pooled state (beast.py:1005-1022). | config.py:340-345, :400; beast.py:1009; auspice.py:365; gates.py:964. preflight.py:161 is in the uncalled `check_trait_states`. |
-| `hosts.dta_other` | string | no | unmapped host groups become `?` (ambiguous) | any. BEAST never reads it (beast.py:1005-1022). | config.py:403 (the validator's printed state count only); preflight.py:162 (uncalled) |
+| `hosts.dta_states` | mapping group to state | no | each host group is its own state | keys the table does not produce warn. A host group absent from the map is pooled into `hosts.dta_other` when that names a state; when it is null `beast xml` refuses (beast.py:1010-1027), and `gates trait-signal` prunes those tips. | config.py:340-345, :400; beast.py:1009; auspice.py:365; gates.py:964. preflight.py:161 is in the uncalled `check_trait_states`. |
+| `hosts.dta_other` | string | no | unmapped host groups become `?` (ambiguous) | any. `beast xml` and `gates trait-signal` both pool unmapped host groups into it (beast.py:1010-1027, gates.py trait_signal). | config.py:403 (the validator's printed state count only); preflight.py:162 (uncalled) |
 | `hosts.vector_policy` | string | no | none | exclude, state, annotate | config.py:243-251, only for `loci` configs. validate() only: `exclude` and `annotate` change nothing downstream. Unread key, high risk. |
 
 Defect, silent: `wild_groups` falls back to `DEFAULT_WILD_GROUPS`, a hardcoded CDV carnivore set, whenever the configured value is empty or absent (beast.py:419-425 tests `if configured:`). The template ships `wild_groups: []` (template line 82). A template-derived config for a ruminant pathogen therefore classifies wildlife by a carnivore list. This contradicts the CLAUDE.md rule that nothing pathogen-specific lives in code, and the comment at beast.py:129-131 says the set means nothing for other pathogens. Neither validate() nor a warning catches it.
 
-`hosts.dta_states` sets the number of trait states and so the number of transition rates BEAST estimates. `hosts.dta_other` does not: BEAST never reads it, it changes only the state count that validate() prints (config.py:403), and unmapped host groups enter the XML as `?`. `preflight.check_trait_states` (preflight.py:151) has no caller in `src/` (only tests/test_preflight.py), so the min_group_size and dta_other checks there never run in a build. Both keys are absent from the template. A config made from the template triggers the "dta_states is unset" warning (config.py:415) as soon as the discrete trait is enabled.
+`hosts.dta_states` sets the number of trait states and so the number of transition rates BEAST estimates. `hosts.dta_other` adds one: `beast xml` pools unmapped host groups into that state (beast.py:1010-1027), and `gates trait-signal` tests the same pooled state. `preflight.check_trait_states` (preflight.py:151) has no caller in `src/` (only tests/test_preflight.py), so the min_group_size and dta_other checks there never run in a build. Both keys are absent from the template. A config made from the template triggers the "dta_states is unset" warning (config.py:415) as soon as the discrete trait is enabled.
 
 `hosts.table` is a TSV of `pattern`, `canonical_name`, `functional_group`; patterns match on word boundaries, `/slashes/` mark a regex, specific patterns must precede general ones (template lines 76-80). `audit_host_table` reports shadowed rules as warnings (config.py:318).
 
@@ -165,7 +165,7 @@ Defect, silent: `wild_groups` falls back to `DEFAULT_WILD_GROUPS`, a hardcoded C
 
 | Key | Type | Default | Read by |
 |---|---|---|---|
-| `exclude.vaccine_patterns_file` | path | no exclusion | curate.py:371-372 |
+| `exclude.vaccine_patterns_file` | path | no exclusion | curate.py:397 |
 | `exclude.lab_passaged` | bool | not read | Defect list A |
 
 Defect, silent: `load_vaccine_patterns` returns an empty list when the path is unset or the file does not exist (curate.py:189-192). A mistyped path means no vaccine strain is excluded, with no warning from validate() or the loader.
@@ -228,7 +228,7 @@ The section is optional only by being absent. `cfg.get("temporal_signal", {})` (
 |---|---|---|---|---|---|
 | `beast.clock_rate_prior` | float or null | no | null: centred on the measured RTT slope | in [1e-9, 1e-1] subs/site/yr | config.py:349-373; beastxml.py:28-50 |
 | `beast.clock_rate_source` | string | no | none | any. A set prior with no source warns. | config.py:362; beastxml.py:45 |
-| `beast.clock_model` | string | no | `relaxed_lognormal` | not validated. Only `strict` selects the strict clock (beastxml.py:129-164); any other string, a typo included, silently becomes the relaxed lognormal clock. It never raises. | beast.py:1130 |
+| `beast.clock_model` | string | no | `relaxed_lognormal` | `strict` or `relaxed_lognormal`. Any other string is a config error from `validate()` (so `wildphylo config validate` and every step that loads the config stop), and `clock_blocks` in beastxml.py also raises ValueError. | beast.py:1130 |
 | `beast.tree_prior` | string | no | `coalescent_constant` | not validated. `coalescent_constant`, `coalescent_skyline`, `birth_death`; anything else raises ValueError (beastxml.py:120). | beast.py:1129; beastxml.py:63-122 |
 | `beast.chain_length` | int | no | 100000000 | any | beast.py:1137 |
 | `beast.n_chains` | int | no | 1 | any | validate() only (config.py:375-387). The number of chains run is the number of `beast.seeds` (Snakefile:473 and following). |
@@ -427,7 +427,7 @@ Mechanics. `validate()` returns `(errors, warnings)`, both lists of strings (con
 4. An empty `hosts.wild_groups` on a non-carnivore pathogen. Falls back to the CDV carnivore set with no message (beast.py:419-425).
 5. A mistyped `exclude.vaccine_patterns_file`. No vaccine strain is excluded (curate.py:191-192).
 6. An edited unread key. Changing `substitution_model`, `strata`, `lab_passaged`, `exclude_reassortants_from_dta` or `max_concentration` changes nothing and warns of nothing.
-7. A `clock_model` or `tree_prior` typo. Both pass validation. A `tree_prior` typo raises ValueError at XML generation (beastxml.py:120), after fetch, curation, alignment, the tree and the temporal gate have run. A `clock_model` typo never raises: anything other than `strict` silently runs a relaxed lognormal clock.
+7. A `tree_prior` typo passes validation and raises ValueError at XML generation (beastxml.py:120), after fetch, curation, alignment, the tree and the temporal gate have run. A `clock_model` typo is now a validation error (home#376).
 8. A `dta_states` mapping that collapses distinct hosts, or an unset one that leaves one state per group. The first is a modelling choice validation cannot judge; the second is warned (config.py:415).
 9. A trait name omitted from a config with the trait enabled. Stages disagree on `host` and `host_group` (see the defect under `beast.discrete_trait`).
 10. A DRT chain length believed to be short. It is not applied (see the defect under `beast.date_randomisation`).
