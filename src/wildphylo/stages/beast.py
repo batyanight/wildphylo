@@ -182,6 +182,19 @@ def build_records(
             )
         )
 
+    # Carried through only when curate wrote it, so a missing column still
+    # reaches uncertainty_map() as missing (and gets its NOTE), not as zeros.
+    unc_of: dict[str, float] | None = None
+    if meta_df is not None and "date_uncertainty_years" in meta_df.columns:
+        base_acc = meta_df["accession"].astype(str).str.split(".").str[0]
+        unc_of = dict(
+            zip(
+                base_acc,
+                pd.to_numeric(meta_df["date_uncertainty_years"], errors="coerce").fillna(0.0),
+                strict=True,
+            )
+        )
+
     rows = []
     for label, seq in seqs.items():
         acc, host, year = parse_label(label)
@@ -199,7 +212,14 @@ def build_records(
                 "seq_key": ungapped.upper(),
             }
         )
-    return pd.DataFrame(rows)
+    out = pd.DataFrame(rows)
+    if unc_of is not None:
+        out.insert(
+            out.columns.get_loc("ambig") + 1,
+            "date_uncertainty_years",
+            [unc_of.get(a, 0.0) for a in out["accession"]],
+        )
+    return out
 
 
 def rank_within_stratum(df: pd.DataFrame) -> pd.DataFrame:

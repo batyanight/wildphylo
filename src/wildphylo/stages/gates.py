@@ -26,6 +26,7 @@ import contextlib
 import csv
 import json
 import logging
+import math
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -118,20 +119,53 @@ def add_arguments_temporal(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out-plot")
 
 
+def _tip_keys(row: Any, columns: Any) -> list[str]:
+    """Every name a metadata row can be known by in a tree.
+
+    ``curate`` labels tips ``<key>|host_group|decimal_year`` where the key is the
+    accession without its version, or (multi-locus) the strain or isolate with
+    spaces and pipes made underscores. A hand-made metadata file may instead name
+    the tip outright (``name`` or ``taxon``). An empty cell names nothing.
+    """
+    import re
+
+    keys: list[str] = [str(row[col]) for col in ("name", "taxon") if col in columns]
+    for col in ("accession", "strain", "isolate"):
+        if col in columns:
+            v = row[col]
+            if isinstance(v, str) and v.strip():
+                v = v.strip()
+                keys.append(re.sub(r"[|\s]+", "_", v))
+                if col == "accession":
+                    keys.append(v.split(".")[0])
+    return [k for k in keys if k and k != "nan"]
+
+
 def _read_dates(metadata: str) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Decimal years and date precisions per tip name from a metadata TSV."""
+    """Decimal years and date precisions per tip key from a metadata TSV.
+
+    Keyed on every name in ``_tip_keys``, so a tip is found by its whole label
+    or by the first field of a ``key|group|year`` label (``_lookup_tip``).
+    """
     import pandas as pd
 
     dates: dict[str, Any] = {}
     precisions: dict[str, Any] = {}
     df = pd.read_csv(metadata, sep="\t")
-    namecol = next(
-        (c for c in ("name", "strain", "accession", "taxon") if c in df.columns), df.columns[0]
-    )
+    keyed = [c for c in ("name", "taxon", "accession", "strain", "isolate") if c in df.columns]
     for _, r in df.iterrows():
-        dates[str(r[namecol])] = r.get("decimal_year")
-        precisions[str(r[namecol])] = r.get("date_precision", "unknown")
+        keys = _tip_keys(r, df.columns) if keyed else [str(r[df.columns[0]])]
+        for k in keys:
+            dates[k] = r.get("decimal_year")
+            precisions[k] = r.get("date_precision", "unknown")
     return dates, precisions
+
+
+def _lookup_tip(table: dict[str, Any], name: str) -> Any:
+    """Value for a tip label: the whole label first, then its first ``|`` field."""
+    if name in table:
+        return table[name]
+    return table.get(name.split("|", 1)[0])
 
 
 def _plot_root_to_tip(
@@ -212,15 +246,15 @@ def temporal(args: argparse.Namespace) -> int:
     ps: list[str] = []
     unresolved: list[str] = []
     for name, d in dists.items():
-        dec = dates.get(name)
-        if dec is None:
+        dec = _lookup_tip(dates, name)
+        if dec is None or math.isnan(float(dec)):  # missing, or a NaN cell
             dec = date_from_label(name)
         if dec is None:
             unresolved.append(name)
             continue
         xs.append(float(dec))
         ys.append(d)
-        ps.append(precisions.get(name, "unknown"))
+        ps.append(_lookup_tip(precisions, name) or "unknown")
 
     if len(xs) < 3:
         log.error("only %d tips carry a usable date; cannot regress.", len(xs))
@@ -955,16 +989,20 @@ def trait_signal(args: argparse.Namespace) -> int:
     log.info("tip states from %s", src)
 
     # Collapse through hosts.dta_states so the tested states match the model's.
-    # A host group absent from the map becomes '?', exactly as `beast xml` does
-    # it, and those tips are pruned rather than made into a state of their own.
+    # A host group absent from the map is pooled into hosts.dta_other when that
+    # names a state, exactly as `beast xml` does it (_discrete_trait). Only when
+    # it is null does the group become '?' and its tips get pruned rather than
+    # made into a state of their own.
     if args.config:
         import yaml
 
         cfg = yaml.safe_load(args.config.read_text())
-        dta = (cfg.get("hosts") or {}).get("dta_states") or {}
+        hosts_cfg = cfg.get("hosts") or {}
+        dta = hosts_cfg.get("dta_states") or {}
+        other = hosts_cfg.get("dta_other") or "?"
         if dta:
             before = sorted(set(states.values()))
-            states = {k: dta.get(v, "?") for k, v in states.items()}
+            states = {k: dta.get(v, other) for k, v in states.items()}
             after = sorted(set(states.values()) - {"?"})
             log.info(
                 "collapsed via hosts.dta_states: %d group(s) -> %d state(s) %s",
@@ -1766,6 +1804,36 @@ def _current_dataset(b: Build) -> Path | None:
     return path
 
 
+def _previous_auspice(prev: Path, current: Path | None, curr_build: Path | None = None) -> Any:
+    """The previous build's Auspice JSON for the same dataset as ``current``, or None.
+
+    A multi-locus build has one dataset per locus, so "the first JSON in the
+    directory" can be another locus and its root date is not a past value of this
+    one. Take the file with the current dataset's name. Only when the previous
+    build holds exactly one dataset, and the current build does not hold several,
+    is that one used whatever it is called (the single-locus case, and a current
+    file named by hand). A multi-locus current build never takes a differently
+    named single dataset, because it could be another locus. With several
+    datasets and no match nothing is compared and the report says so.
+    """
+    candidates = sorted(prev.glob("auspice/*.json"))
+    if current is not None:
+        named = [p for p in candidates if p.name == current.name]
+        if named:
+            return read_json(named[0])
+    current_is_multi = curr_build is not None and len(list(curr_build.glob("auspice/*.json"))) > 1
+    if len(candidates) == 1 and not current_is_multi:
+        return read_json(candidates[0])
+    if candidates:
+        log.info(
+            "no dataset named %s among %d in %s/auspice; comparing without a previous TMRCA",
+            current.name if current else "the current one",
+            len(candidates),
+            prev,
+        )
+    return None
+
+
 def add_arguments_compare(parser: argparse.ArgumentParser) -> None:
     """Flags of ``wildphylo gates compare``."""
     add_build_dir_arguments(parser)
@@ -1902,12 +1970,13 @@ def compare(args: argparse.Namespace) -> int:
     if args.current and cur_doc is None:
         log.error("could not read %s as JSON", args.current)
         return 1
-    prev_doc = read_json(args.previous) if args.previous else None
-    if prev_doc is None:
-        for p in sorted(prev.glob("auspice/*.json")):
-            prev_doc = read_json(p)
-            if prev_doc:
-                break
+    if args.previous:
+        prev_doc = read_json(args.previous)
+        if prev_doc is None:
+            log.error("could not read %s as JSON", args.previous)
+            return 1
+    else:
+        prev_doc = _previous_auspice(prev, args.current, curr)
 
     c = compare_builds(
         prev,
