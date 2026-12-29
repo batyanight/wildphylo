@@ -93,16 +93,16 @@ Keys of `locus`, and of each entry of `loci`:
 | `name` | string | S | none | unique across `loci` (config.py:164) | Snakefile:84-88; becomes the `{locus}` wildcard |
 | `aliases` | list of strings | V | none | at least one | config.py:254, :269; curate.py:115 |
 | `expected_length` | int | no | none | any | curate.py:127, :158, :482, :661; config.py:286 |
-| `min_usable_length` | int | no | 300 at curate.py:163 and :481, but 0 at :145 | any | curate.py:145, :163, :481 |
+| `min_usable_length` | int | no | 300 at curate.py:177 and :507, but 0 at :159 | any | curate.py:159, :177, :507 |
 | `length_tolerance` | float | no | 0.15 | any | curate.py:161 |
 | `annotation_overlength_tolerance` | float | no | 0.02 | any | curate.py:142 |
 | `coordinate_reference.accession` | string or null | no | null | any | validate() only (config.py:294-299). Warns when unset. Never used to choose the annotation reference (see "Defect list A", coordinate-reference note). |
 | `coordinate_reference.cds` | `[start, end]` | no | null | two ints, span a multiple of 3 | validate() only (config.py:274-293). Error if the span is not a multiple of 3 or the pair is not integers. A list of any other length (for example three elements) is silently ignored (config.py:276, `len(cds) == 2`). |
 | `product`, `coordinate_reference.strain`, `coordinate_reference.lineage` | string | no | not read | Defect list A |
 
-Defect in the code: `min_usable_length` has two defaults. curate.py:163 and :481 use 300 and curate.py:145 uses 0. The three sites sit on distinct paths. curate.py:145 is the annotation-extraction branch, reached only inside `if expected:`; with the default 0 the `_too_short` tag can never fire. curate.py:163 is the description plus length-heuristic fallback. curate.py:481 is the post-extraction short-record flag, applied only when one locus is analysed (`len(loci) == 1`). A config that omits the key therefore gets no too-short annotation tag but does get the 300-nt exclusion.
+Defect in the code: `min_usable_length` has two defaults. curate.py:177 and :507 use 300 and curate.py:159 uses 0. The three sites sit on distinct paths. curate.py:159 is the annotation-extraction branch, reached only inside `if expected:`; with the default 0 the `_too_short` tag can never fire. curate.py:177 is the description plus length-heuristic fallback. curate.py:507 is the post-extraction short-record flag, applied to every config. With several loci a record is excluded only when none of its loci is within bounds; otherwise the out-of-bounds sequence is dropped from that locus's FASTA alone. A config that omits the key therefore gets no too-short annotation tag but does get the 300-nt exclusion.
 
-Two more hardcoded length rules in curate.py. The `needs_review` flag `length_implausible` uses a fixed 1.15 times `expected_length` cap (curate.py:490), independent of `length_tolerance` and `annotation_overlength_tolerance`. It and the short-record flag (:484-485) apply only when one locus is analysed.
+Two more hardcoded length rules in curate.py. The `needs_review` flag `length_implausible` uses a fixed 1.15 times `expected_length` cap (curate.py:515), independent of `length_tolerance` and `annotation_overlength_tolerance`. It and the short-record flag (:507-517) apply to every config, with the multi-locus rule above.
 
 Keys that `validate()` checks only on an entry of `loci`. The code also reads `segment`, `clock_rate_prior`, `clock_rate_source` and `imprecise_date_policy` from a single `locus` block (curate.loci_of returns `dict(cfg["locus"])`, curate.py:253; beast._locus_config does the same, beast.py:987; beast.py:1132 and beastxml.py:37-40 then read them), but validate() does not check them there (config.py:209-234 is in the `loci` branch), so a bad prior or policy on a single `locus` is accepted unchecked:
 
