@@ -20,6 +20,23 @@ changed number are in `docs/DECISIONS.md`.
   above the root) is now passed through instead of becoming a node whose left
   and right child are the same. The trait-signal statistics no longer count
   its tips twice (home#528).
+* `wildphylo gates trait-signal` honours `hosts.dta_other`. `beast xml` pools
+  host groups missing from `hosts.dta_states` into that state, but the gate
+  turned them into '?' and pruned their tips, so it tested fewer states and
+  tips than BEAST ran and could fail (or clear) a design BEAST never saw. With
+  `dta_other: null` the tips are still pruned (home#524).
+* `wildphylo gates temporal --metadata` now finds each tip's date precision.
+  It keyed the table on `strain` (empty in `metadata_clean.tsv`) and looked up
+  the whole `ACCESSION|group|year` label, so every tip was "unknown", the
+  year-only share was always 0% and the year-only note never fired. The three
+  committed temporal reports (builds/cdv-1200, cdv-clades, cdv-smoke) carry
+  that wrong 0% and are not regenerated here. `datepolicy.recommend` also
+  counts precision `none` as imprecise (home#520).
+* A host string that names a host and a specimen ("Bos taurus, blood", "lung of
+  Ovis aries") now resolves through the host table. The specimen-type guard
+  runs only when no table rule matches, so a rule such as `cell culture` can
+  fire. Records that were dropped as `host_unresolved` for this reason are
+  kept (home#523).
 * The temporal comparison gate reads `r_squared` and `slope` from
   `regressions[0]` of the temporal report, which is where the report writes
   them. Before this the comparison read two top-level keys that no report has,

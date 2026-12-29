@@ -566,7 +566,7 @@ def test_unary_node_adds_no_tips_under_the_root(nk):
     t = newick.parse_topology(nk)
     states = np.array([[0, 0, 1, 1]], dtype=np.int64)
     # tip_index is by first appearance: A, B, C, D
-    counts = ts._descendant_counts(t, states, 2)
+    counts = ts._descendant_counts(t, states, 2)  # noqa: SLF001
     root = int(t.postorder[-1])
     assert counts[root, 0].tolist() == [2, 2]
 
@@ -576,9 +576,62 @@ def test_unary_node_gives_the_same_statistics_as_the_plain_tree(nk):
     plain = newick.parse_topology(FOUR)
     unary = newick.parse_topology(nk)
     states = np.array([[0, 0, 1, 1]], dtype=np.int64)
-    mc_p = ts.monophyletic_clades(plain, states, 2, ts._descendant_counts(plain, states, 2))
-    mc_u = ts.monophyletic_clades(unary, states, 2, ts._descendant_counts(unary, states, 2))
+    mc_p = ts.monophyletic_clades(plain, states, 2)
+    mc_u = ts.monophyletic_clades(unary, states, 2)
     assert mc_u[0].tolist() == mc_p[0].tolist() == [2, 2]
-    ai_p = ts.association_index(plain, states, 2, ts._descendant_counts(plain, states, 2))
-    ai_u = ts.association_index(unary, states, 2, ts._descendant_counts(unary, states, 2))
+    ai_p = ts.association_index(plain, states, 2)
+    ai_u = ts.association_index(unary, states, 2)
     assert ai_u[0] == pytest.approx(ai_p[0])
+
+
+def _pooled_design(tmp_path, other):
+    """Ten dog and lion tips that alternate, plus ten 'pinniped' tips in one clade.
+
+    ``dog`` and ``lion`` are mapped by ``hosts.dta_states``; ``pinniped`` is not,
+    so it is pooled into ``hosts.dta_other`` when that names a state.
+    """
+
+    def ladder(labels):
+        s = labels[0] + ":0.01"
+        for lab in labels[1:]:
+            s = f"({s},{lab}:0.01):0.01"
+        return s
+
+    alt = ["dog", "lion"] * 5
+    mixed = [f"A{i:02d}|{alt[i]}|{2000 + i}" for i in range(10)]
+    pinn = [f"P{i:02d}|pinniped|{2000 + i}" for i in range(10)]
+    trees = tmp_path / "post.trees"
+    trees.write_text("\n".join([f"({ladder(mixed)},{ladder(pinn)});"] * 20) + "\n")
+    cfg = tmp_path / "cfg.yaml"
+    cfg.write_text(
+        "id: cdv\nhosts:\n  dta_states:\n    dog: domestic_dog\n    lion: wild_felid\n"
+        f"  dta_other: {other}\n"
+    )
+    out = tmp_path / "ts.json"
+    argv = ["gates", "trait-signal", "--trees", str(trees), "--config", str(cfg)]
+    argv += ["--burnin", "0", "--permutations", "50", "--seed", "1", "--out-json", str(out)]
+    return argv, out
+
+
+def test_trait_signal_keeps_the_dta_other_state_beast_ran(tmp_path):
+    """the gate tests the hosts.dta_other state BEAST ran (home#524)."""
+    import json
+
+    argv, out = _pooled_design(tmp_path, "wild_other")
+    assert cli.main(argv) == 0
+    doc = json.loads(out.read_text())
+    assert doc["states"] == ["domestic_dog", "wild_felid", "wild_other"]
+    assert doc["state_counts"]["wild_other"] == 10
+    assert doc["n_tips"] == 20
+    assert doc["n_pruned"] == 0
+
+
+def test_trait_signal_still_prunes_unmapped_groups_when_dta_other_is_null(tmp_path):
+    import json
+
+    argv, out = _pooled_design(tmp_path, "null")
+    assert cli.main(argv) == 0
+    doc = json.loads(out.read_text())
+    assert doc["states"] == ["domestic_dog", "wild_felid"]
+    assert doc["n_tips"] == 10
+    assert doc["n_pruned"] == 10
