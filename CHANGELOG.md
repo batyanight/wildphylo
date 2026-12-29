@@ -16,6 +16,10 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
+* A unary node in a posterior tree (an extra single-child node, or a unary stem
+  above the root) is now passed through instead of becoming a node whose left
+  and right child are the same. The trait-signal statistics no longer count
+  its tips twice (home#528).
 * `wildphylo gates trait-signal` honours `hosts.dta_other`. `beast xml` pools
   host groups missing from `hosts.dta_states` into that state, but the gate
   turned them into '?' and pruned their tips, so it tested fewer states and
