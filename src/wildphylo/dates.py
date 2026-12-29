@@ -129,10 +129,10 @@ def parse_collection_date(
         # Every half must parse and pass the year bounds. Collapsing to the
         # surviving half would give a zero-uncertainty point date that skips
         # min_year/max_year (home#522).
-        if not sub or any(p.decimal_year is None for p in sub):
+        vals = [p.decimal_year for p in sub if p.decimal_year is not None]
+        if not sub or len(vals) != len(sub):
             bad = next((p.reason for p in sub if p.reason), "unparseable_range")
             return _fail(s, bad)
-        vals = [p.decimal_year for p in sub]
         lo, hi = min(vals), max(vals)
         return ParsedDate(s, s, (lo + hi) / 2, "range", (hi - lo) / 2)
 
