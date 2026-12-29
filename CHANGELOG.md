@@ -16,6 +16,14 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
+* `wildphylo gates compare` takes the previous build's Auspice JSON by the name
+  of the current dataset. It took the alphabetically first JSON in the previous
+  build's `auspice/`, so on a multi-locus build it compared one locus's TMRCA
+  with another's and reported the difference as a shift. With several datasets
+  and no name match it now compares nothing and the report says so, and a
+  multi-locus current build never takes a differently named single dataset. An
+  unreadable `--previous` is an error (exit 1) instead of a silent reroute
+  (home#525).
 * A unary node in a posterior tree (an extra single-child node, or a unary stem
   above the root) is now passed through instead of becoming a node whose left
   and right child are the same. The trait-signal statistics no longer count
