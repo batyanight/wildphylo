@@ -83,6 +83,32 @@ def test_range_midpoint_and_uncertainty():
     assert r.uncertainty_years == pytest.approx(1.0)
 
 
+@pytest.mark.parametrize(
+    ("raw", "reason"),
+    [
+        ("1965/2013", "year_out_of_range(1965"),
+        ("2013/3013", "year_out_of_range(3013"),
+        ("2011/unknown", "explicitly_unknown"),
+        ("2013-02-30/2013-03-05", "invalid_calendar_date"),
+    ],
+)
+def test_range_with_an_unparseable_half_fails(raw, reason):
+    """Regression (home#522). A range whose halves do not all parse was
+    collapsed to the surviving half as a zero-uncertainty point date, which
+    bypassed min_year/max_year and the exclusion lists."""
+    r = parse_collection_date(raw, min_year=1970)
+    assert not r.ok
+    assert r.decimal_year is None
+    assert r.precision == "none"
+    assert reason in r.reason
+
+
+def test_range_with_both_halves_good_is_still_a_range():
+    r = parse_collection_date("2011/2013", min_year=1970)
+    assert r.precision == "range"
+    assert r.uncertainty_years == pytest.approx(1.0)
+
+
 def test_explicit_unknowns_are_labelled_not_guessed():
     for s in ["unknown", "not collected", "N/A", "missing"]:
         r = parse_collection_date(s)
