@@ -16,6 +16,9 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
+* `auspice dataset` publishes a tip whose host group has no `hosts.dta_states`
+  entry as `hosts.dta_other`, the state BEAST reconstructed, instead of the raw
+  group (home#527).
 * `wildphylo gates compare` takes the previous build's Auspice JSON by the name
   of the current dataset. It took the alphabetically first JSON in the previous
   build's `auspice/`, so on a multi-locus build it compared one locus's TMRCA
