@@ -16,6 +16,11 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
+* Curation applies the minimum-length exclusion and the overlength check to
+  multi-locus configs, not only to single-locus ones. A record is excluded when
+  none of its loci is within bounds; if one locus is in bounds, the record is
+  kept and only the out-of-bounds sequence is dropped from that locus's FASTA
+  (home#519).
 * `auspice dataset` publishes a tip whose host group has no `hosts.dta_states`
   entry as `hosts.dta_other`, the state BEAST reconstructed, instead of the raw
   group (home#527).
