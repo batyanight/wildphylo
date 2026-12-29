@@ -472,6 +472,21 @@ def test_no_matching_previous_locus_is_a_note_not_a_guess(tmp_path):
     assert "could not be compared" in tmrca[0]["message"]
 
 
+def test_a_single_other_locus_in_the_previous_build_is_not_used_for_a_multi_locus_build(tmp_path):
+    """Previous build finished only seg10: seg2's root is not compared against it."""
+    root = tmp_path / "builds" / "btv"
+    _locus_build(root, "20260101", {"seg10": 1850.0})
+    _locus_build(root, "20260201", {"seg10": 1851.0, "seg2": 1999.0})
+    out_json = tmp_path / "cmp.json"
+    argv = ["gates", "compare", "--config", str(BTV_CONFIG), "--locus", "seg2"]
+    argv += ["--build-dir", str(root / "20260201"), "--out-json", str(out_json)]
+    assert cli.main(argv) == 0
+    doc = json.loads(out_json.read_text())
+    tmrca = [f for f in doc["findings"] if f["area"] == "tmrca"]
+    assert [f["level"] for f in tmrca] == ["note"]
+    assert "could not be compared" in tmrca[0]["message"]
+
+
 def test_an_unreadable_explicit_previous_is_an_error_not_a_reroute(tmp_path):
     root = tmp_path / "cdv"
     make_build(root, "20260901", accs=["A"], tmrca=1965.0)
