@@ -16,6 +16,11 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
+* `wildphylo config validate` reports an explicit null top-level section
+  (`temporal_signal: null`, `hosts: null`, and the other sections it reads) as
+  an error naming the key. It raised a TypeError or AttributeError, or for
+  `virus`, `segments` and `references` accepted the null silently
+  (home#517, wildphylo#15, "Validator robustness").
 * The `mcc_tree` rule passes `logcombiner -burnin` the exact percentage of
   `beast.burnin_fraction` (0.29 gives 29, not 28; it was `int(f * 100)`). A
   fraction that is not a whole percent, such as 0.125, is now a validation error.

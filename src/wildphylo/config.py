@@ -39,6 +39,13 @@ KNOWN_TOP_LEVEL = frozenset(
     }
 )  # fmt: skip
 
+# Top-level keys validate() reads as mappings; an explicit null in one is an
+# error naming the key, not a traceback (home#517).
+SECTION_KEYS = (
+    "fetch", "dates", "hosts", "tree", "beast", "locus", "loci",
+    "temporal_signal", "virus", "segments", "references",
+)  # fmt: skip
+
 # Order-of-magnitude sanity bounds on a molecular clock, subs/site/year.
 # Below: slower than most DNA viruses and host genomes. Above: faster than the
 # fastest RNA viruses. A rate outside this is almost always a unit error.
@@ -132,6 +139,12 @@ def validate(cfg: dict[str, Any]) -> tuple[list[str], list[str]]:
         for key in cfg
         if key not in KNOWN_TOP_LEVEL and not str(key).startswith("_")
     )
+    null_sections = [k for k in SECTION_KEYS if k in cfg and cfg[k] is None]
+    errors.extend(
+        f"section '{k}' is null; give it a value or remove the key" for k in null_sections
+    )
+    if null_sections:
+        return errors, warnings
     has = [k for k in REQUIRED_LOCUS if k in cfg]
     if not has:
         errors.append("missing required section: 'locus' (unsegmented) or 'loci' (segmented)")
