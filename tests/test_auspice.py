@@ -564,3 +564,36 @@ def test_entropy_validates_its_config_under_build_dir(tmp_path, caplog):
     argv = ["auspice", "entropy", "--config", str(bad), "--locus", "H"]
     assert cli.main([*argv, "--build-dir", str(tmp_path / "build")]) == 2
     assert "not usable" in caplog.text
+
+
+def test_a_pooled_host_group_keeps_the_state_beast_reconstructed(build, tmp_path, run):
+    """
+    home#527. `beast xml` pools a host group with no hosts.dta_states entry into
+    hosts.dta_other, so BEAST's states are the mapped values plus dta_other. The
+    published tip used to fall back to the RAW group ("procyonid"), a state the
+    model never had, and the tree implied a host transition at that tip.
+    """
+    cfg = yaml.safe_load((ROOT / "tests" / "fixtures" / "configs" / "cdv-1200.yaml").read_text())
+    cfg["hosts"]["dta_states"] = {"wild_felid": "wild_felid", "domestic_dog": "domestic_dog"}
+    cfg["hosts"]["dta_other"] = "other"
+    cfg_path = tmp_path / "pooled.yaml"
+    cfg_path.write_text(yaml.safe_dump(cfg))
+    # BEAST wrote the pooled state on the tip it reconstructed.
+    (build / "mcc.tree").write_text(
+        MCC.replace('2[&host_group="procyonid"', '2[&host_group="other"')
+    )
+    out = tmp_path / "a.json"
+    assert run(build, out, config=cfg_path).returncode == 0
+    tree = json.loads(out.read_text())["tree"]
+    pooled_tip = tree["children"][0]["children"][1]
+    assert pooled_tip["name"].startswith("MW984525")
+    assert pooled_tip["node_attrs"]["host_group"]["value"] == "other"
+    values = set()
+
+    def walk(n):
+        values.add(n["node_attrs"].get("host_group", {}).get("value"))
+        for c in n.get("children", []):
+            walk(c)
+
+    walk(tree)
+    assert "procyonid" not in values

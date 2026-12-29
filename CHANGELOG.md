@@ -16,6 +16,9 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
+* `auspice dataset` publishes a tip whose host group has no `hosts.dta_states`
+  entry as `hosts.dta_other`, the state BEAST reconstructed, instead of the raw
+  group (home#527).
 * The temporal comparison gate reads `r_squared` and `slope` from
   `regressions[0]` of the temporal report, which is where the report writes
   them. Before this the comparison read two top-level keys that no report has,
