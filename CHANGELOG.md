@@ -16,6 +16,13 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
+* `wildphylo gates temporal --metadata` now finds each tip's date precision.
+  It keyed the table on `strain` (empty in `metadata_clean.tsv`) and looked up
+  the whole `ACCESSION|group|year` label, so every tip was "unknown", the
+  year-only share was always 0% and the year-only note never fired. The three
+  committed temporal reports (builds/cdv-1200, cdv-clades, cdv-smoke) carry
+  that wrong 0% and are not regenerated here. `datepolicy.recommend` also
+  counts precision `none` as imprecise (home#520).
 * The temporal comparison gate reads `r_squared` and `slope` from
   `regressions[0]` of the temporal report, which is where the report writes
   them. Before this the comparison read two top-level keys that no report has,

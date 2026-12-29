@@ -26,6 +26,7 @@ import contextlib
 import csv
 import json
 import logging
+import math
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -118,20 +119,53 @@ def add_arguments_temporal(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out-plot")
 
 
+def _tip_keys(row: Any, columns: Any) -> list[str]:
+    """Every name a metadata row can be known by in a tree.
+
+    ``curate`` labels tips ``<key>|host_group|decimal_year`` where the key is the
+    accession without its version, or (multi-locus) the strain or isolate with
+    spaces and pipes made underscores. A hand-made metadata file may instead name
+    the tip outright (``name`` or ``taxon``). An empty cell names nothing.
+    """
+    import re
+
+    keys: list[str] = [str(row[col]) for col in ("name", "taxon") if col in columns]
+    for col in ("accession", "strain", "isolate"):
+        if col in columns:
+            v = row[col]
+            if isinstance(v, str) and v.strip():
+                v = v.strip()
+                keys.append(re.sub(r"[|\s]+", "_", v))
+                if col == "accession":
+                    keys.append(v.split(".")[0])
+    return [k for k in keys if k and k != "nan"]
+
+
 def _read_dates(metadata: str) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Decimal years and date precisions per tip name from a metadata TSV."""
+    """Decimal years and date precisions per tip key from a metadata TSV.
+
+    Keyed on every name in ``_tip_keys``, so a tip is found by its whole label
+    or by the first field of a ``key|group|year`` label (``_lookup_tip``).
+    """
     import pandas as pd
 
     dates: dict[str, Any] = {}
     precisions: dict[str, Any] = {}
     df = pd.read_csv(metadata, sep="\t")
-    namecol = next(
-        (c for c in ("name", "strain", "accession", "taxon") if c in df.columns), df.columns[0]
-    )
+    keyed = [c for c in ("name", "taxon", "accession", "strain", "isolate") if c in df.columns]
     for _, r in df.iterrows():
-        dates[str(r[namecol])] = r.get("decimal_year")
-        precisions[str(r[namecol])] = r.get("date_precision", "unknown")
+        keys = _tip_keys(r, df.columns) if keyed else [str(r[df.columns[0]])]
+        for k in keys:
+            dates[k] = r.get("decimal_year")
+            precisions[k] = r.get("date_precision", "unknown")
     return dates, precisions
+
+
+def _lookup_tip(table: dict[str, Any], name: str) -> Any:
+    """Value for a tip label: the whole label first, then its first ``|`` field."""
+    if name in table:
+        return table[name]
+    return table.get(name.split("|", 1)[0])
 
 
 def _plot_root_to_tip(
@@ -212,15 +246,15 @@ def temporal(args: argparse.Namespace) -> int:
     ps: list[str] = []
     unresolved: list[str] = []
     for name, d in dists.items():
-        dec = dates.get(name)
-        if dec is None:
+        dec = _lookup_tip(dates, name)
+        if dec is None or math.isnan(float(dec)):  # missing, or a NaN cell
             dec = date_from_label(name)
         if dec is None:
             unresolved.append(name)
             continue
         xs.append(float(dec))
         ys.append(d)
-        ps.append(precisions.get(name, "unknown"))
+        ps.append(_lookup_tip(precisions, name) or "unknown")
 
     if len(xs) < 3:
         log.error("only %d tips carry a usable date; cannot regress.", len(xs))
