@@ -958,3 +958,42 @@ so.
 
 Implement a key by adding its read, its validation and a test, then document it
 in `_template.yaml` and `SPEC-config.md` in the same change.
+
+## DR-017 — `rule all` requests the build comparison for an unblocked single-locus config
+
+Decided by Batya on 2026-12-29 (home#535, wildphylo#12 fault 2): option 1, the
+comparison is part of the default run, so "every rebuild is compared to the
+previous one" no longer depends on someone naming `snakemake publish`.
+
+### Why only when no locus is blocked
+
+`rule publish` takes the Auspice dataset of every locus as input. Requesting the
+comparison while a locus is blocked by `temporal_signal.on_fail: stop` would pull
+that locus's dataset into the build, which is the thing `final_targets` withholds.
+So the comparison is requested when no locus is blocked: all loci pass, or
+`on_fail: warn` lets every locus through. With a blocked locus the comparison is
+not requested, and the warning that already names the blocked loci says so.
+The decision is `wildphylo.targets.select_targets`, tested in `tests/test_targets.py`.
+
+### Cost of the alternative
+
+A comparison over only the passing loci would need a per-locus or partial
+comparison rule and a `gates compare` that tolerates missing datasets. That is
+larger, and the comparison of a partial build is the less useful one. A manual
+comparison (option 2) is what wildphylo#12 found had not happened.
+
+### Multi-locus configs are not covered yet
+
+`gates compare` exits 2 for a config with several loci unless given `--locus`
+(`_current_dataset`, gates.py), and the `publish` rule does not pass one.
+Requesting the comparison from `rule all` there would fail the end of every
+full run, so `select_targets` requests it for single-locus configs only and
+logs a note otherwise. The invariant is therefore not enforced for `btv` until
+`gates compare` compares every locus (a per-locus TMRCA comparison).
+
+### How to revisit
+
+A failing comparison (verdict `regression`) makes the run exit non-zero. If that
+proves too noisy, run the gate with `--exit-zero` in the `publish` rule (option 3
+in home#535); the record is still written. Requesting the comparison for a
+partial build is a change to `select_targets` and to `rule publish`'s input.

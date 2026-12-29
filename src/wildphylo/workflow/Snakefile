@@ -25,6 +25,7 @@ from pathlib import Path
 
 from wildphylo import config as cfgmod
 from wildphylo.layout import BuildLayout
+from wildphylo.targets import blocked_warning, select_targets
 
 # --- configuration ----------------------------------------------------------
 
@@ -161,40 +162,21 @@ def final_targets(wildcards):
     What gets built depends on the temporal-signal gate, which is resolved
     after the gate runs rather than when the DAG is first drawn. With several
     loci the verdict is per locus: one segment may pass while another fails,
-    and that is a finding rather than an inconsistency.
+    and that is a finding rather than an inconsistency. The choice itself is
+    `wildphylo.targets.select_targets`, which also adds the build comparison
+    when no locus is blocked (home#535); this reads the verdicts and logs.
     """
-    targets = []
     verdicts = {}
     for locus in LOCI:
         gate = checkpoints.temporal_gate.get(locus=locus).output.report
         verdicts[locus] = json.loads(Path(gate).read_text())["verdict"]
 
-    on_fail = config.get("temporal_signal", {}).get("on_fail", "stop")
-    passing = [l for l, v in verdicts.items()
-               if not (v == "fail" and on_fail == "stop")]
-    blocked = [l for l in LOCI if l not in passing]
-    if blocked:
-        logger.warning(
-            f"Temporal signal gate returned FAIL for: {', '.join(blocked)}. "
-            "The Bayesian and Nextstrain steps for those loci are being "
-            "skipped deliberately. Running BEAST on data with no clock signal "
-            "returns a confident posterior for a rate that is not "
-            "identifiable. To override, set temporal_signal.on_fail: warn."
-        )
-    if not passing:
-        return targets
-
-    build = config["nextstrain"]["build_name"]
-    if len(LOCI) > 1:
-        targets += expand(str(L.auspice_dataset(build, "{locus}")), locus=passing)
-    else:
-        targets.append(str(L.auspice_dataset(build)))
-    targets += expand(str(L.convergence_report("{locus}")), locus=passing)
-    if TRAIT_SIGNAL:
-        targets += expand(str(L.trait_signal_report("{locus}")), locus=passing)
-    if config["beast"].get("date_randomisation", {}).get("enabled"):
-        targets += expand(str(L.drt_summary("{locus}")), locus=passing)
-    return targets
+    selection = select_targets(verdicts, config, L)
+    if selection.blocked:
+        logger.warning(blocked_warning(selection.blocked))
+    if selection.note:
+        logger.warning(selection.note)
+    return selection.targets
 
 
 def gate_targets(_wildcards=None):
