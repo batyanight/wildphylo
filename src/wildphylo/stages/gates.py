@@ -1499,6 +1499,7 @@ class Comparison:
     previous: str | None = None
     current: str | None = None
     findings: list[Finding] = field(default_factory=list)
+    first_build: bool = False
 
     def add(self, level: str, area: str, message: str) -> None:
         """Append a finding."""
@@ -1962,6 +1963,15 @@ def compare(args: argparse.Namespace) -> int:
         if args.out:
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_text(text)
+        if args.out_json:
+            c = Comparison(
+                pathogen=pathogen,
+                current=builds[-1].name if builds else None,
+                first_build=True,
+            )
+            c.add("note", "builds", "first build; nothing to compare against")
+            args.out_json.parent.mkdir(parents=True, exist_ok=True)
+            args.out_json.write_text(json.dumps(c.to_dict(), indent=2))
         return 0
 
     prev, curr = builds[-2], builds[-1]

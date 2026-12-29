@@ -247,6 +247,20 @@ def test_a_first_build_is_not_a_failure(tmp_path):
     assert "nothing to compare" in out.read_text()
 
 
+def test_a_first_build_writes_a_json_report_that_publish_can_read(tmp_path):
+    """`publish dataset` needs build_comparison.json; a first build must still write one (#12)."""
+    make_build(tmp_path / "p", "20261001", accs=["A"])
+    out_json = tmp_path / "r.json"
+    rc = cli.main(
+        ["gates", "compare", "--builds-dir", str(tmp_path / "p"), "--out-json", str(out_json)]
+    )
+    assert rc == 0
+    doc = json.loads(out_json.read_text())
+    assert doc["verdict"] == "ok"
+    assert doc["first_build"] is True
+    assert doc["current"] == "20261001"
+
+
 def test_a_missing_builds_directory_is_not_a_failure(tmp_path):
     rc = cli.main(["gates", "compare", "--builds-dir", str(tmp_path / "nope")])
     assert rc == 0

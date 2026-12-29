@@ -16,6 +16,11 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
+* `wildphylo gates compare` on a first build writes `build_comparison.json`
+  (verdict `ok`, `first_build: true`) as well as the markdown, so `publish
+  dataset` no longer returns 1 for a build with nothing to compare against
+  (part of #12). `rule all` still does not request the comparison: that is an
+  open decision, not changed here.
 * `wildphylo config validate` reports an explicit null top-level section
   (`temporal_signal: null`, `hosts: null`, and the other sections it reads) as
   an error naming the key. It raised a TypeError or AttributeError, or for
