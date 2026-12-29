@@ -16,6 +16,10 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
+* A unary node in a posterior tree (an extra single-child node, or a unary stem
+  above the root) is now passed through instead of becoming a node whose left
+  and right child are the same. The trait-signal statistics no longer count
+  its tips twice (home#528).
 * The temporal comparison gate reads `r_squared` and `slope` from
   `regressions[0]` of the temporal report, which is where the report writes
   them. Before this the comparison read two top-level keys that no report has,

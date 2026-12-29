@@ -543,3 +543,42 @@ def test_build_dir_without_a_locus_is_a_usage_error(tmp_path):
     layout = _trait_build(tmp_path)
     argv = ["gates", "trait-signal", "--config", str(CDV_CONFIG), "--build-dir", str(layout.root)]
     assert cli.main(argv) == 2
+
+
+# --- unary nodes (home#528) -------------------------------------------------
+
+UNARY_NODE = "((A:1,B:1):1,((C:1,D:1):1):1);"
+UNARY_STEM = "(((A:1,B:1):1,(C:1,D:1):1):0.0);"
+
+
+@pytest.mark.parametrize("nk", [UNARY_NODE, UNARY_STEM])
+def test_unary_node_never_has_the_same_child_twice(nk):
+    t = newick.parse_topology(nk)
+    assert t.n_tips == 4
+    internal = [i for i in range(t.n_nodes) if t.left[i] != -1]
+    assert internal, "no internal nodes"
+    for i in internal:
+        assert t.left[i] != t.right[i], i
+
+
+@pytest.mark.parametrize("nk", [UNARY_NODE, UNARY_STEM])
+def test_unary_node_adds_no_tips_under_the_root(nk):
+    t = newick.parse_topology(nk)
+    states = np.array([[0, 0, 1, 1]], dtype=np.int64)
+    # tip_index is by first appearance: A, B, C, D
+    counts = ts._descendant_counts(t, states, 2)
+    root = int(t.postorder[-1])
+    assert counts[root, 0].tolist() == [2, 2]
+
+
+@pytest.mark.parametrize("nk", [UNARY_NODE, UNARY_STEM])
+def test_unary_node_gives_the_same_statistics_as_the_plain_tree(nk):
+    plain = newick.parse_topology(FOUR)
+    unary = newick.parse_topology(nk)
+    states = np.array([[0, 0, 1, 1]], dtype=np.int64)
+    mc_p = ts.monophyletic_clades(plain, states, 2, ts._descendant_counts(plain, states, 2))
+    mc_u = ts.monophyletic_clades(unary, states, 2, ts._descendant_counts(unary, states, 2))
+    assert mc_u[0].tolist() == mc_p[0].tolist() == [2, 2]
+    ai_p = ts.association_index(plain, states, 2, ts._descendant_counts(plain, states, 2))
+    ai_u = ts.association_index(unary, states, 2, ts._descendant_counts(unary, states, 2))
+    assert ai_u[0] == pytest.approx(ai_p[0])
