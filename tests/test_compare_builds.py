@@ -732,3 +732,73 @@ def test_a_single_locus_report_keeps_its_old_shape(tmp_path):
     doc = json.loads(out_json.read_text())
     assert "loci" not in doc
     assert all("locus" not in f for f in doc["findings"])
+
+
+# --- a locus removed from the config is a regression (DR-018, home#565) -------
+
+_BEFORE = {"seg10": 1850.0, "seg2": 1998.0}
+_AFTER = {"seg10": 1850.5, "seg2": 1998.5}
+_DS = "auspice/btv-phylodynamics_"
+
+
+def _compare_with_extra_before(tmp_path, names):
+    """Compare btv builds where the previous build also holds the files ``names``."""
+    extra = {"before": {name: auspice(1900.0) for name in names}}
+    return _compare_all_loci(tmp_path, _BEFORE, _AFTER, extra=extra, seg6=(1900.0, 1900.5))
+
+
+@pytest.mark.parametrize("removed", ["seg9", "seg3"])
+def test_a_locus_removed_from_the_config_is_a_regression(tmp_path, removed):
+    """seg9 is in no config; seg3 is listed but not analysed. Both left the build."""
+    rc, doc = _compare_with_extra_before(tmp_path, [f"{_DS}{removed}.json"])
+    assert doc["verdict"] == "regression"
+    assert doc["loci"][removed] == "regression"
+    hits = [f for f in doc["findings"] if f.get("locus") == removed]
+    assert [f["level"] for f in hits] == ["error"]
+    assert f"previous build had a dataset for {removed}" in hits[0]["message"]
+    assert rc == 1
+
+
+@pytest.mark.parametrize(
+    "sidecar",
+    [
+        "btv-phylodynamics_root-sequence.json",
+        "btv-phylodynamics_tip-frequencies.json",
+        "btv-phylodynamics_measurements.json",
+        "btv-phylodynamics_seg9_root-sequence.json",
+        "btv-phylodynamics_seg2_tip-frequencies.json",
+    ],
+)
+def test_a_sidecar_file_of_the_previous_build_is_not_a_regression(tmp_path, sidecar):
+    rc, doc = _compare_with_extra_before(tmp_path, [f"auspice/{sidecar}"])
+    assert doc["verdict"] == "ok"
+    assert set(doc["loci"]) == {"seg10", "seg2", "seg6"}
+    assert rc == 0
+
+
+@pytest.mark.parametrize(
+    "stray",
+    ["auspice/other-build_seg9.json", "auspice/notes.json", "auspice/btv-phylodynamics.json"],
+)
+def test_a_file_that_is_not_a_dataset_of_this_build_is_not_a_regression(tmp_path, stray):
+    rc, doc = _compare_with_extra_before(tmp_path, [stray])
+    assert doc["verdict"] == "ok"
+    assert rc == 0
+
+
+def test_a_removed_locus_gets_its_own_verdict_and_fails_the_exit_code(tmp_path):
+    """`publish dataset` reads only the verdict (tests/test_publish.py refuses a regression)."""
+    rc, doc = _compare_with_extra_before(tmp_path, [f"{_DS}seg9.json"])
+    assert doc["loci"] == {"seg10": "ok", "seg2": "ok", "seg6": "ok", "seg9": "regression"}
+    assert rc == 1
+
+
+def test_a_single_locus_build_ignores_other_files_in_the_previous_auspice(tmp_path):
+    root = tmp_path / "cdv"
+    make_build(root, "20261001", accs=["A"], tmrca=1900.0)
+    (root / "20261001" / "auspice" / "cdv_seg9.json").write_text(json.dumps(auspice(1900.0)))
+    make_build(root, "20261101", accs=["A"], tmrca=1900.5)
+    out_json = tmp_path / "cmp.json"
+    argv = ["gates", "compare", "--builds-dir", str(root), "--out-json", str(out_json)]
+    assert cli.main(argv) == 0
+    assert "loci" not in json.loads(out_json.read_text())
