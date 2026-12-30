@@ -8,10 +8,12 @@ ignored. These tests exist to keep that from coming back.
 """
 
 import contextlib
+import functools
 import io
 import json
 import logging
 import random
+import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace
@@ -77,7 +79,24 @@ def run_cli(*argv):
     return SimpleNamespace(returncode=code, stdout=out.getvalue(), stderr=err.getvalue())
 
 
+@functools.cache
+def default_meta():
+    """Metadata in which every aln tip is day-precision with zero uncertainty.
+
+    Under an interval config the XML needs this much to be written at all (a
+    config with no uncertainty data is refused). With it there is nothing to
+    sample, so these tests keep the fixed tip dates they were written against.
+    """
+    d = Path(tempfile.mkdtemp(prefix="wp-beast-meta-"))
+    rows = ["accession\tdate_precision\tdate_uncertainty_years"]
+    rows += [f"ACC{i:05d}\tday\t0.0" for i in range(30)]
+    (d / "meta.tsv").write_text("\n".join(rows) + "\n")
+    return d / "meta.tsv"
+
+
 def run(aln, out, *extra):
+    if "--metadata" not in extra:
+        extra = (*extra, "--metadata", default_meta())
     return run_cli(
         "beast",
         "xml",
@@ -326,14 +345,96 @@ def test_no_dates_supplied_means_no_sampling():
     assert blocks["operators"] == ""
 
 
-def test_interval_without_uncertainty_data_is_reported(aln, tmp_path):
+def write_meta(tmp_path, *, uncertainty, precision="year", drop_column=False):
+    """Curated metadata for the aln fixture's 30 accessions (ACC00000..ACC00029)."""
+    rows = ["accession\tdate_precision\tdate_uncertainty_years"]
+    for i in range(30):
+        u = uncertainty(i) if callable(uncertainty) else uncertainty
+        rows.append(f"ACC{i:05d}\t{precision}\t{u}")
+    if drop_column:
+        rows = [r.rsplit("\t", 1)[0] for r in rows]
+    p = tmp_path / "meta.tsv"
+    p.write_text("\n".join(rows) + "\n")
+    return p
+
+
+def test_interval_without_metadata_refuses(aln, tmp_path):
     """
-    Silently falling back to midpoints would report an HPD narrower than the
-    data support, which is the whole thing DR-001 exists to prevent.
+    The silent path: interval config, no uncertainty to sample. Writing fixed
+    midpoints here reports an HPD narrower than the data support, with no
+    failure to notice afterwards. It must stop, and name the missing input.
     """
     cfg = cfg_variant(tmp_path)  # cdv.yaml already sets interval
-    r = run(aln, tmp_path / "i.xml", "--config", cfg)
-    assert "no per-tip uncertainty" in r.stdout
+    out = tmp_path / "i.xml"
+    r = run_cli(
+        "beast",
+        "xml",
+        "--aln",
+        aln,
+        "--out-xml",
+        out,
+        "--out-traits",
+        out.with_suffix(".traits.txt"),
+        "--chain",
+        "100000",
+        "--config",
+        cfg,
+    )  # no --metadata: run() would supply the default
+    assert r.returncode == 1
+    assert "--metadata" in r.stdout + r.stderr
+    assert not out.exists(), "an XML with fixed tip dates was written from an interval config"
+
+
+def test_interval_metadata_without_uncertainty_column_refuses(aln, tmp_path):
+    cfg = cfg_variant(tmp_path)
+    meta = write_meta(tmp_path, uncertainty=0, drop_column=True)
+    out = tmp_path / "i.xml"
+    r = run(aln, out, "--config", cfg, "--metadata", meta)
+    assert r.returncode == 1
+    assert "date_uncertainty_years" in r.stdout + r.stderr
+    assert str(meta) in r.stdout + r.stderr
+    assert not out.exists()
+
+
+def test_interval_with_all_zero_uncertainty_on_year_dates_refuses(aln, tmp_path):
+    """A column present with zeros is the same silent failure under a header:
+    year-only tips have a real window, so zero means the value was lost."""
+    cfg = cfg_variant(tmp_path)
+    meta = write_meta(tmp_path, uncertainty=0.0, precision="year")
+    out = tmp_path / "i.xml"
+    r = run(aln, out, "--config", cfg, "--metadata", meta)
+    assert r.returncode == 1
+    assert not out.exists()
+
+
+def test_interval_with_all_empty_uncertainty_refuses(aln, tmp_path):
+    cfg = cfg_variant(tmp_path)
+    meta = write_meta(tmp_path, uncertainty="", precision="year")
+    out = tmp_path / "i.xml"
+    r = run(aln, out, "--config", cfg, "--metadata", meta)
+    assert r.returncode == 1
+    assert not out.exists()
+
+
+def test_interval_all_day_precision_tips_pass_with_nothing_to_sample(aln, tmp_path):
+    """A build of only day-resolution dates has nothing to sample and is not a
+    mistake: the zeros are the true uncertainty, and the precision says so."""
+    cfg = cfg_variant(tmp_path)
+    meta = write_meta(tmp_path, uncertainty=0.0, precision="day")
+    out = tmp_path / "i.xml"
+    r = run(aln, out, "--config", cfg, "--metadata", meta)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert out.exists()
+
+
+def test_interval_with_uncertainty_still_samples_tip_dates(aln, tmp_path):
+    """The normal interval path is unchanged: imprecise tips get sampled dates."""
+    cfg = cfg_variant(tmp_path)
+    meta = write_meta(tmp_path, uncertainty=0.5, precision="year")
+    out = tmp_path / "i.xml"
+    r = run(aln, out, "--config", cfg, "--metadata", meta)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "tipdate." in out.read_text()
 
 
 # --- date randomisation -----------------------------------------------------
@@ -398,6 +499,9 @@ def build(aln, tmp_path):
     sub = layout.subsample("H")
     sub.parent.mkdir(parents=True)
     sub.write_text(aln.read_text())
+    # The subsample's metadata, as the subsample step writes it; the xml step
+    # reads it from the build dir when --metadata is not given.
+    layout.subsample_metadata("H").write_text(default_meta().read_text())
     return cfg, layout
 
 

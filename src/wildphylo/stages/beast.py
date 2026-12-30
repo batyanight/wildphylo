@@ -668,6 +668,50 @@ def uncertainty_map(metadata: Path | None, labels: Iterable[str]) -> dict[str, f
     return out
 
 
+def tip_uncertainty_problem(metadata: Path | None, labels: Iterable[str]) -> str | None:
+    """Why an ``interval`` config cannot be given per-tip uncertainty, or None.
+
+    Called only when uncertainty_map() came back empty. None means the build
+    really has nothing to sample: every tip is day-precision, so its zero
+    uncertainty is the truth. Anything else would write fixed midpoints under an
+    interval config, which reports an HPD narrower than the data support.
+    """
+    fix = "Set imprecise_date_policy to midpoint in the config to accept fixed dates."
+    if not metadata or not Path(metadata).is_file():
+        return (
+            "ERROR: date policy is 'interval' but no curated metadata was given "
+            "(--metadata). Interval tip dating needs each tip's date_uncertainty_years, "
+            "which the curate step writes. " + fix
+        )
+    import pandas as pd
+
+    df = pd.read_csv(metadata, sep="\t")
+    if "date_uncertainty_years" not in df.columns:
+        return (
+            f"ERROR: {metadata} has no date_uncertainty_years column, which interval "
+            "tip dating needs. The curate step writes it; re-run curate on this "
+            "metadata. " + fix
+        )
+    accs = {lbl.split("|")[0] for lbl in labels}
+    sub = df[df["accession"].astype(str).str.split(".").str[0].isin(accs)]
+    unc = pd.to_numeric(sub["date_uncertainty_years"], errors="coerce")
+    if unc.notna().sum() == 0:
+        return (
+            f"ERROR: {metadata} has no usable date_uncertainty_years for these "
+            f"{len(accs)} tips (the column is empty or not numeric). " + fix
+        )
+    all_day = (
+        "date_precision" in sub.columns and (sub["date_precision"].astype(str) == "day").all()
+    )
+    if all_day and len(sub) == len(accs):
+        return None
+    return (
+        f"ERROR: {metadata} gives zero date uncertainty to tips that are not "
+        "day-precision, so the interval config would fix their dates. Check the "
+        "curate step's dates for these tips. " + fix
+    )
+
+
 def parse_labels(seqs: Iterable[str]) -> tuple[TipInfo, list[str]]:
     """Parse ``ACCESSION|host|year`` labels into ({label: (acc, host, year)}, bad labels)."""
     out: TipInfo = {}
@@ -1275,11 +1319,10 @@ def _xml(args: argparse.Namespace) -> int:
     # --- main XML ---------------------------------------------------------
     uncertainties = uncertainty_map(args.metadata, seqs) if date_policy == "interval" else {}
     if date_policy == "interval" and not uncertainties:
-        _say(
-            "NOTE: date policy is 'interval' but no per-tip uncertainty was "
-            "found (pass --metadata). Tip dates will be fixed at their "
-            "midpoints, which reports an HPD narrower than the data support."
-        )
+        problem = tip_uncertainty_problem(args.metadata, seqs)
+        if problem:
+            raise BeastStepError(problem)
+        _say("NOTE: date policy is 'interval' but every tip is day-precision; nothing to sample.")
 
     xml_text = build_xml(
         seqs,
