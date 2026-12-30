@@ -1941,6 +1941,13 @@ def _locus_datasets(b: Build, prev: Path) -> dict[str, tuple[Any, Any]]:
     there is no fallback; a locus with no previous file has no past to compare.
     A file that exists but does not parse is an :class:`UnreadableDataset`, not
     None, so that a build having a dataset does not depend on its parsing.
+
+    A locus of the previous build that no current locus owns is added with no
+    current document, so it is a lost locus (home#565). A file in the previous
+    ``auspice/`` is such a locus's dataset only when it is named
+    ``<build_name>_<locus>.json`` and ``<locus>`` is not an Auspice sidecar
+    (``root-sequence``, ``tip-frequencies`` or ``measurements``, bare or after
+    a locus name and an underscore).
     """
     out: dict[str, tuple[Any, Any]] = {}
     for locus in b.loci():
@@ -1948,7 +1955,26 @@ def _locus_datasets(b: Build, prev: Path) -> dict[str, tuple[Any, Any]]:
         if not path.is_file():
             log.info("no Auspice dataset at %s for %s", path, locus)
         out[locus] = (_read_dataset(path), _read_dataset(prev / "auspice" / path.name))
+    build_name = str((b.cfg.get("nextstrain") or {}).get("build_name") or "")
+    for old in sorted(prev.glob("auspice/*.json")):
+        found = _dataset_locus(old.name, build_name)
+        if found is not None and found not in out:
+            out[found] = (None, _read_dataset(old))
     return out
+
+
+_SIDECARS = ("root-sequence", "tip-frequencies", "measurements")
+
+
+def _dataset_locus(filename: str, build_name: str) -> str | None:
+    """The locus a previous-build file is the dataset of, None if it is not a locus dataset."""
+    prefix = f"{build_name}_"
+    if not build_name or not (filename.startswith(prefix) and filename.endswith(".json")):
+        return None
+    locus = filename[len(prefix) : -len(".json")]
+    if not locus or any(locus == s or locus.endswith(f"_{s}") for s in _SIDECARS):
+        return None
+    return locus
 
 
 def _current_dataset(b: Build) -> Path | None:

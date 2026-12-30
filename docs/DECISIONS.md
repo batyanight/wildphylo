@@ -1027,11 +1027,7 @@ reads the report; a whole locus could leave a build and the verdict stay `ok`.
 
 ### Pitfalls
 
-A locus taken out of the config's analysed loci is not caught. The comparison
-reads the datasets of the loci the current config analyses, so the previous
-build's dataset for a removed locus is never looked at and the verdict stays
-`ok`. A locus that is still analysed and whose dataset failed to build is a
-regression, and needs the same explaining or `--exit-zero` as any other.
+A locus taken out of the config's analysed loci is also a regression (decided and added to this record on 2026-12-30, home#565). The comparison looks for datasets of the previous build that no current locus owns, and each is a regression. A file in the previous build's `auspice/` counts as a locus's dataset only when it is named `<build_name>_<locus>.json` and `<locus>` is not an Auspice sidecar (`root-sequence`, `tip-frequencies` or `measurements`, bare or after a locus name and an underscore). The previous build's config is not available, so the file name is all there is to go on; the rule is as narrow as the naming allows. A locus that is still analysed and whose dataset failed to build is a regression too, and needs the same explaining or `--exit-zero` as any other.
 
 ### How to revisit
 
