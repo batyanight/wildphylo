@@ -63,7 +63,7 @@ def checks() -> list[tuple[str, bool, str]]:
         (
             "package is installed",
             bool(dist_version),
-            dist_version or 'no distribution metadata; run `pip install -e ".[dev]"`',
+            dist_version or "no distribution metadata",
         )
     )
     # The remedy depends on which metadata was read: a leftover egg-info in the
