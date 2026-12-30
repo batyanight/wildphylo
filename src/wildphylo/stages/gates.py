@@ -1489,6 +1489,8 @@ class Finding:
     level: str  # ok | note | warn | error
     area: str
     message: str
+    locus: str | None = None
+    """The locus a finding belongs to in a multi-locus build; None for the build as a whole."""
 
 
 @dataclass
@@ -1500,25 +1502,44 @@ class Comparison:
     current: str | None = None
     findings: list[Finding] = field(default_factory=list)
     first_build: bool = False
+    loci: dict[str, str] = field(default_factory=dict)
+    """Verdict per locus, set only when a multi-locus build is compared locus by locus."""
 
-    def add(self, level: str, area: str, message: str) -> None:
+    def add(self, level: str, area: str, message: str, locus: str | None = None) -> None:
         """Append a finding."""
-        self.findings.append(Finding(level, area, message))
+        self.findings.append(Finding(level, area, message, locus))
+
+    def locus_verdict(self, locus: str) -> str:
+        """The verdict of the findings charged to ``locus`` (same rule as :attr:`verdict`)."""
+        return _verdict_of([f for f in self.findings if f.locus == locus])
 
     @property
     def verdict(self) -> str:
         """``regression`` if any error, ``review`` if any warning, else ``ok``."""
-        if any(f.level == "error" for f in self.findings):
-            return "regression"
-        if any(f.level == "warn" for f in self.findings):
-            return "review"
-        return "ok"
+        return _verdict_of(self.findings)
 
     def to_dict(self) -> dict[str, Any]:
-        """JSON-ready form including the verdict."""
+        """JSON-ready form including the verdict.
+
+        ``loci`` and a finding's ``locus`` appear only for a multi-locus build,
+        so a single-locus report keeps its shape.
+        """
         d = asdict(self)
         d["verdict"] = self.verdict
+        if not self.loci:
+            del d["loci"]
+        for f in d["findings"]:
+            if f["locus"] is None:
+                del f["locus"]
         return d
+
+
+def _verdict_of(findings: list[Finding]) -> str:
+    if any(f.level == "error" for f in findings):
+        return "regression"
+    if any(f.level == "warn" for f in findings):
+        return "review"
+    return "ok"
 
 
 def dated_builds(root: Path) -> list[Path]:
@@ -1647,8 +1668,16 @@ def compare_builds(
     alert_on_loss: bool = True,
     current_auspice: Any = None,
     previous_auspice: Any = None,
+    locus_auspice: dict[str, tuple[Any, Any]] | None = None,
 ) -> Comparison:
-    """Compare two dated builds: accessions, temporal signal, gate verdicts, TMRCA."""
+    """Compare two dated builds: accessions, temporal signal, gate verdicts, TMRCA.
+
+    ``locus_auspice`` maps each locus of a multi-locus build to its
+    ``(current, previous)`` Auspice documents. Given, the TMRCA is compared per
+    locus, findings that name a locus are charged to it, and the report carries
+    a verdict per locus. The build verdict is still the worst finding of all:
+    a build with one regressed locus is a regression (home#549).
+    """
     c = Comparison(pathogen=pathogen, previous=prev.name, current=curr.name)
 
     # --- accessions ---------------------------------------------------------
@@ -1726,33 +1755,52 @@ def compare_builds(
         before, after = VERDICT_RANK.get(pv, 1), VERDICT_RANK.get(cv, 1)
         level = "error" if after < before else "note"
         direction = "regressed" if after < before else "improved"
-        c.add(level, "gates", f"{name} {direction}: {pv} -> {cv}")
+        scope = name.partition(":")[2]
+        locus = scope if locus_auspice and scope in locus_auspice else None
+        c.add(level, "gates", f"{name} {direction}: {pv} -> {cv}", locus)
 
     # --- TMRCA --------------------------------------------------------------
-    tm_prev = auspice_tmrca(previous_auspice)
-    tm_curr = auspice_tmrca(current_auspice)
+    if locus_auspice is None:
+        _compare_tmrca(c, current_auspice, previous_auspice, max_tmrca_shift)
+    else:
+        for locus, (cur_doc, prev_doc) in locus_auspice.items():
+            _compare_tmrca(c, cur_doc, prev_doc, max_tmrca_shift, locus)
+        c.loci = {locus: c.locus_verdict(locus) for locus in locus_auspice}
+
+    return c
+
+
+def _compare_tmrca(
+    c: Comparison, current: Any, previous: Any, max_shift: float, locus: str | None = None
+) -> None:
+    """Add the TMRCA finding for one dataset; ``locus`` names it in a multi-locus build."""
+    tag = f"{locus}: " if locus else ""
+    tm_prev = auspice_tmrca(previous)
+    tm_curr = auspice_tmrca(current)
     if tm_prev is not None and tm_curr is not None:
         shift = abs(tm_curr - tm_prev)
-        msg = f"TMRCA {tm_prev:.1f} -> {tm_curr:.1f} ({tm_curr - tm_prev:+.1f} yr)"
-        if shift > max_tmrca_shift:
+        msg = f"{tag}TMRCA {tm_prev:.1f} -> {tm_curr:.1f} ({tm_curr - tm_prev:+.1f} yr)"
+        if shift > max_shift:
             c.add(
                 "error",
                 "tmrca",
                 msg + f"; exceeds alert_on_tmrca_shift_years "
-                f"({max_tmrca_shift}). A month of new sequences moves a "
+                f"({max_shift}). A month of new sequences moves a "
                 "TMRCA by months. A shift this size is a changed "
                 "dataset, prior or clock model until shown otherwise",
+                locus,
             )
         else:
-            c.add("note", "tmrca", msg)
+            c.add("note", "tmrca", msg, locus)
     elif tm_curr is not None or tm_prev is not None:
         c.add(
             "note",
             "tmrca",
-            "only one build has a time-scaled tree, so the TMRCA could not be compared",
+            f"{tag}only one build has a time-scaled tree, so the TMRCA could not be compared",
+            locus,
         )
-
-    return c
+    elif locus:
+        c.add("note", "tmrca", f"{tag}no time-scaled tree in either build, so no TMRCA", locus)
 
 
 def render_comparison(c: Comparison) -> str:
@@ -1795,8 +1843,37 @@ def render_comparison(c: Comparison) -> str:
     return "\n".join(lines)
 
 
+def _per_locus(b: Build) -> bool:
+    """True when ``gates compare`` covers every locus of a multi-locus build in one run.
+
+    That is a multi-locus config with no ``--locus`` and no dataset named by hand.
+    """
+    a = b.args
+    return len(b.loci()) > 1 and not a.locus and a.current is None and a.previous is None
+
+
+def _locus_datasets(b: Build, curr: Path, prev: Path) -> dict[str, tuple[Any, Any]]:
+    """Each locus's ``(current, previous)`` Auspice documents.
+
+    A locus whose current dataset is missing gets no previous one either:
+    ``_previous_auspice`` takes a lone previous file whatever it is called, and
+    that file could be another locus.
+    """
+    out: dict[str, tuple[Any, Any]] = {}
+    for locus in b.loci():
+        path = dataset_path(b.layout, b.cfg, locus)
+        if not path.is_file():
+            log.info("no Auspice dataset at %s; comparing %s without a TMRCA", path, locus)
+            out[locus] = (None, None)
+            continue
+        out[locus] = (read_json(path), _previous_auspice(prev, path, curr))
+    return out
+
+
 def _current_dataset(b: Build) -> Path | None:
     """The build's Auspice JSON, if it exists: one locus has the bare dataset name."""
+    if _per_locus(b):
+        return None
     multi_locus = len(b.loci()) > 1
     path = dataset_path(b.layout, b.cfg, b.need("locus") if multi_locus else None)
     if not path.is_file():
@@ -1927,7 +2004,7 @@ def compare(args: argparse.Namespace) -> int:
     the thresholds come from ``nextstrain.update`` and the reports go in the build.
     """
     try:
-        resolve(
+        build = resolve(
             args,
             derived={
                 "builds_dir": lambda b: b.layout.pathogen_dir(),
@@ -1976,6 +2053,7 @@ def compare(args: argparse.Namespace) -> int:
 
     prev, curr = builds[-2], builds[-1]
 
+    locus_auspice = _locus_datasets(build, curr, prev) if build and _per_locus(build) else None
     cur_doc = read_json(args.current) if args.current else None
     if args.current and cur_doc is None:
         log.error("could not read %s as JSON", args.current)
@@ -1985,8 +2063,10 @@ def compare(args: argparse.Namespace) -> int:
         if prev_doc is None:
             log.error("could not read %s as JSON", args.previous)
             return 1
-    else:
+    elif locus_auspice is None:
         prev_doc = _previous_auspice(prev, args.current, curr)
+    else:
+        prev_doc = None
 
     c = compare_builds(
         prev,
@@ -1996,6 +2076,7 @@ def compare(args: argparse.Namespace) -> int:
         alert_on_loss=args.alert_on_sequence_loss,
         current_auspice=cur_doc,
         previous_auspice=prev_doc,
+        locus_auspice=locus_auspice,
     )
 
     text = render_comparison(c)

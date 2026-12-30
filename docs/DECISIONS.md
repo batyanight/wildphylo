@@ -961,6 +961,11 @@ in `_template.yaml` and `SPEC-config.md` in the same change.
 
 ## DR-017 — `rule all` requests the build comparison for an unblocked single-locus config
 
+Update 2026-12-30 (home#536, home#549): the comparison is requested for an
+unblocked multi-locus config too. `gates compare` compares every locus in one
+run, and a regression in any one locus makes the build a regression; the
+per-locus verdicts stay in `build_comparison.json` under `loci`.
+
 Decided by Batya on 2026-12-29 (home#535, wildphylo#12 fault 2): option 1, the
 comparison is part of the default run, so "every rebuild is compared to the
 previous one" no longer depends on someone naming `snakemake publish`.

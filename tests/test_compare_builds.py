@@ -510,3 +510,95 @@ def test_an_unreadable_explicit_previous_is_an_error_not_a_reroute(tmp_path):
     bad.write_text("{not json")
     argv = ["gates", "compare", "--builds-dir", str(root), "--current", str(cur)]
     assert cli.main([*argv, "--previous", str(bad)]) == 1
+
+
+# --- a multi-locus build compared in one invocation (home#536) ----------------
+
+
+def _compare_all_loci(tmp_path, before, after, extra=None):
+    """Run `gates compare` on btv with no --locus; return (exit code, report)."""
+    before, after = {**before, "seg6": 1900.0}, {**after, "seg6": 1900.5}
+    root = tmp_path / "builds" / "btv"
+    old, new = _locus_build(root, "20260101", before), _locus_build(root, "20260201", after)
+    extra = extra or {}
+    for build, per_locus in ((old, extra.get("before")), (new, extra.get("after"))):
+        for rel, doc in (per_locus or {}).items():
+            (build / rel).parent.mkdir(parents=True, exist_ok=True)
+            (build / rel).write_text(json.dumps(doc))
+    out_json = tmp_path / "cmp.json"
+    argv = ["gates", "compare", "--config", str(BTV_CONFIG)]
+    argv += ["--build-dir", str(root / "20260201"), "--out-json", str(out_json)]
+    return cli.main(argv), json.loads(out_json.read_text())
+
+
+def test_a_multi_locus_compare_needs_no_locus_flag_and_covers_every_locus(tmp_path):
+    rc, doc = _compare_all_loci(
+        tmp_path, {"seg10": 1850.0, "seg2": 1998.0}, {"seg10": 1851.0, "seg2": 1999.0}
+    )
+    assert rc == 0
+    messages = [f["message"] for f in doc["findings"] if f["area"] == "tmrca"]
+    assert any("1850.0 -> 1851.0" in m for m in messages)
+    assert any("1998.0 -> 1999.0" in m for m in messages)
+    assert doc["loci"] == {"seg10": "ok", "seg2": "ok", "seg6": "ok"}
+    assert doc["verdict"] == "ok"
+
+
+def test_a_regression_in_any_one_locus_of_a_multi_locus_build_is_reported(tmp_path):
+    """seg2's root moves 40 years and seg10's does not: the build is a regression (home#549)."""
+    rc, doc = _compare_all_loci(
+        tmp_path, {"seg10": 1850.0, "seg2": 1998.0}, {"seg10": 1850.5, "seg2": 1958.0}
+    )
+    assert doc["verdict"] == "regression"
+    assert doc["loci"] == {"seg10": "ok", "seg2": "regression", "seg6": "ok"}
+    hit = [f for f in doc["findings"] if f["level"] == "error"]
+    assert [f["locus"] for f in hit] == ["seg2"]
+    assert rc == 1
+
+
+def test_a_regression_in_the_other_locus_is_reported_too(tmp_path):
+    """The roll-up does not depend on which locus comes first."""
+    rc, doc = _compare_all_loci(
+        tmp_path, {"seg10": 1850.0, "seg2": 1998.0}, {"seg10": 1800.0, "seg2": 1998.5}
+    )
+    assert doc["loci"] == {"seg10": "regression", "seg2": "ok", "seg6": "ok"}
+    assert doc["verdict"] == "regression"
+    assert rc == 1
+
+
+def test_a_gate_verdict_that_dropped_in_one_locus_is_charged_to_that_locus(tmp_path):
+    extra = {
+        "before": {"temporal/seg2_temporal_signal.json": real_temporal("pass", 0.8, 1e-3)},
+        "after": {"temporal/seg2_temporal_signal.json": real_temporal("fail", 0.1, 1e-3)},
+    }
+    rc, doc = _compare_all_loci(
+        tmp_path, {"seg10": 1850.0, "seg2": 1998.0}, {"seg10": 1850.5, "seg2": 1998.5}, extra
+    )
+    assert doc["loci"]["seg2"] == "regression"
+    assert doc["loci"]["seg10"] == "ok"
+    assert rc == 1
+
+
+def test_a_locus_with_no_dataset_is_noted_not_silently_ok(tmp_path):
+    root = tmp_path / "builds" / "btv"
+    _locus_build(root, "20260101", {"seg10": 1850.0, "seg2": 1998.0})
+    _locus_build(root, "20260201", {"seg10": 1850.5, "seg2": 1998.5})
+    out_json = tmp_path / "cmp.json"
+    argv = ["gates", "compare", "--config", str(BTV_CONFIG)]
+    argv += ["--build-dir", str(root / "20260201"), "--out-json", str(out_json)]
+    assert cli.main(argv) == 0
+    doc = json.loads(out_json.read_text())
+    seg6 = [f for f in doc["findings"] if f.get("locus") == "seg6"]
+    assert [f["level"] for f in seg6] == ["note"]
+    assert "no TMRCA" in seg6[0]["message"]
+
+
+def test_a_single_locus_report_keeps_its_old_shape(tmp_path):
+    root = tmp_path / "cdv"
+    make_build(root, "20261001", accs=["A"])
+    make_build(root, "20261101", accs=["A"])
+    out_json = tmp_path / "cmp.json"
+    argv = ["gates", "compare", "--builds-dir", str(root), "--out-json", str(out_json)]
+    assert cli.main(argv) == 0
+    doc = json.loads(out_json.read_text())
+    assert "loci" not in doc
+    assert all("locus" not in f for f in doc["findings"])

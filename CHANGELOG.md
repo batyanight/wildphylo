@@ -16,12 +16,17 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
-* `rule all` requests the build comparison (`build_comparison.md`) for a
-  single-locus config, so a default run compares the rebuild with the previous
-  build. It is not requested when a locus is blocked by `on_fail: stop` (the
-  rule needs every locus's dataset; the gate warning says so), nor for a
-  multi-locus config, where `gates compare` exits 2 without `--locus` (a log
-  line says so). A comparison verdict of `regression` makes the run exit non-zero
+* `wildphylo gates compare --build-dir` on a multi-locus config no longer needs
+  `--locus`: it compares every locus in one run and writes one
+  `build_comparison.json`. The report gains a `loci` object (verdict per locus)
+  and a `locus` key on findings that belong to one locus; the build `verdict` is
+  `regression` if any locus is (home#536, home#549). Single-locus reports are
+  unchanged. `rule all` now requests the comparison for an unblocked multi-locus
+  config too.
+* `rule all` requests the build comparison (`build_comparison.md`), so a
+  default run compares the rebuild with the previous build. It is not
+  requested when a locus is blocked by `on_fail: stop` (the rule needs every
+  locus's dataset; the gate warning says so). A comparison verdict of `regression` makes the run exit non-zero
   (home#535, wildphylo#12 fault 2; DR-017). Target selection moved to
   `wildphylo.targets.select_targets`.
 * `wildphylo gates compare` on a first build writes `build_comparison.json`
