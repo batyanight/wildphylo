@@ -21,7 +21,10 @@ changed number are in `docs/DECISIONS.md`.
   `build_comparison.json`. The report gains a `loci` object (verdict per locus)
   and a `locus` key on findings that belong to one locus; the build `verdict` is
   `regression` if any locus is (home#536, home#549). Single-locus reports are
-  unchanged. `rule all` now requests the comparison for an unblocked multi-locus
+  unchanged. A locus that had a dataset in the previous build and has none now
+  is a `regression` (exit 1; `publish dataset` refuses); a locus new in the
+  current build is a note. Each locus takes its previous dataset by name only,
+  and R squared and clock slope are compared per locus. `rule all` now requests the comparison for an unblocked multi-locus
   config too.
 * `rule all` requests the build comparison (`build_comparison.md`), so a
   default run compares the rebuild with the previous build. It is not

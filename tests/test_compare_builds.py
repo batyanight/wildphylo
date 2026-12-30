@@ -515,9 +515,14 @@ def test_an_unreadable_explicit_previous_is_an_error_not_a_reroute(tmp_path):
 # --- a multi-locus build compared in one invocation (home#536) ----------------
 
 
-def _compare_all_loci(tmp_path, before, after, extra=None):
-    """Run `gates compare` on btv with no --locus; return (exit code, report)."""
-    before, after = {**before, "seg6": 1900.0}, {**after, "seg6": 1900.5}
+def _compare_all_loci(tmp_path, before, after, extra=None, seg6=(1900.0, 1900.5)):
+    """Run `gates compare` on btv with no --locus; return (exit code, report).
+
+    ``seg6`` is seg6's root date in the previous and the current build; None
+    leaves that build without a seg6 dataset.
+    """
+    before = {**before, **({"seg6": seg6[0]} if seg6[0] is not None else {})}
+    after = {**after, **({"seg6": seg6[1]} if seg6[1] is not None else {})}
     root = tmp_path / "builds" / "btv"
     old, new = _locus_build(root, "20260101", before), _locus_build(root, "20260201", after)
     extra = extra or {}
@@ -578,18 +583,89 @@ def test_a_gate_verdict_that_dropped_in_one_locus_is_charged_to_that_locus(tmp_p
     assert rc == 1
 
 
-def test_a_locus_with_no_dataset_is_noted_not_silently_ok(tmp_path):
-    root = tmp_path / "builds" / "btv"
-    _locus_build(root, "20260101", {"seg10": 1850.0, "seg2": 1998.0})
-    _locus_build(root, "20260201", {"seg10": 1850.5, "seg2": 1998.5})
-    out_json = tmp_path / "cmp.json"
-    argv = ["gates", "compare", "--config", str(BTV_CONFIG)]
-    argv += ["--build-dir", str(root / "20260201"), "--out-json", str(out_json)]
-    assert cli.main(argv) == 0
-    doc = json.loads(out_json.read_text())
-    seg6 = [f for f in doc["findings"] if f.get("locus") == "seg6"]
+def _seg6_findings(doc):
+    return [f for f in doc["findings"] if f.get("locus") == "seg6"]
+
+
+def test_a_locus_that_lost_its_dataset_is_a_regression(tmp_path):
+    """Present before and absent now: the locus and the build regress, exit 1 (home#559)."""
+    rc, doc = _compare_all_loci(
+        tmp_path,
+        {"seg10": 1850.0, "seg2": 1998.0},
+        {"seg10": 1850.5, "seg2": 1998.5},
+        seg6=(1900.0, None),
+    )
+    assert doc["loci"] == {"seg10": "ok", "seg2": "ok", "seg6": "regression"}
+    assert doc["verdict"] == "regression"
+    seg6 = _seg6_findings(doc)
+    assert [f["level"] for f in seg6] == ["error"]
+    assert "previous build had a dataset for seg6" in seg6[0]["message"]
+    assert "current build has none" in seg6[0]["message"]
+    assert "no time-scaled tree in either build" not in seg6[0]["message"]
+    assert rc == 1
+
+
+def test_a_locus_that_is_new_in_the_current_build_is_only_a_note(tmp_path):
+    """Absent before and present now: a note, and the locus stays ok."""
+    rc, doc = _compare_all_loci(
+        tmp_path,
+        {"seg10": 1850.0, "seg2": 1998.0},
+        {"seg10": 1850.5, "seg2": 1998.5},
+        seg6=(None, 1900.0),
+    )
+    assert [f["level"] for f in _seg6_findings(doc)] == ["note"]
+    assert doc["loci"]["seg6"] == "ok"
+    assert doc["verdict"] == "ok"
+    assert rc == 0
+
+
+def test_a_locus_with_no_dataset_in_either_build_is_only_a_note(tmp_path):
+    rc, doc = _compare_all_loci(
+        tmp_path,
+        {"seg10": 1850.0, "seg2": 1998.0},
+        {"seg10": 1850.5, "seg2": 1998.5},
+        seg6=(None, None),
+    )
+    seg6 = _seg6_findings(doc)
     assert [f["level"] for f in seg6] == ["note"]
-    assert "no TMRCA" in seg6[0]["message"]
+    assert "no time-scaled tree in either build" in seg6[0]["message"]
+    assert doc["loci"]["seg6"] == "ok"
+    assert doc["verdict"] == "ok"
+    assert rc == 0
+
+
+def test_a_locus_is_never_compared_with_another_locus_s_dataset(tmp_path):
+    """Previous build: seg10 only. Current: seg2 only. seg2 has no past; seg10 lost its dataset."""
+    rc, doc = _compare_all_loci(tmp_path, {"seg10": 1850.0}, {"seg2": 1998.0}, seg6=(None, None))
+    assert doc["loci"] == {"seg10": "regression", "seg2": "ok", "seg6": "ok"}
+    seg2 = [f for f in doc["findings"] if f.get("locus") == "seg2" and f["area"] == "tmrca"]
+    assert [f["level"] for f in seg2] == ["note"]
+    assert "148" not in seg2[0]["message"]
+    seg10 = [f for f in doc["findings"] if f.get("locus") == "seg10" and f["level"] == "error"]
+    assert "previous build had a dataset for seg10" in seg10[0]["message"]
+    assert rc == 1
+
+
+def test_r_squared_is_compared_for_each_locus_with_its_locus_tag(tmp_path):
+    """seg2's R^2 collapses with its verdict unchanged; seg10 is steady. The warning is seg2's."""
+    steady = real_temporal("pass", 0.8, 1e-3)
+    extra = {
+        "before": {
+            "temporal/seg2_temporal_signal.json": steady,
+            "temporal/seg10_temporal_signal.json": steady,
+        },
+        "after": {
+            "temporal/seg2_temporal_signal.json": real_temporal("pass", 0.05, 1e-3),
+            "temporal/seg10_temporal_signal.json": steady,
+        },
+    }
+    _rc, doc = _compare_all_loci(
+        tmp_path, {"seg10": 1850.0, "seg2": 1998.0}, {"seg10": 1850.5, "seg2": 1998.5}, extra
+    )
+    warns = [f for f in doc["findings"] if f["area"] == "temporal" and f["level"] == "warn"]
+    assert [f["locus"] for f in warns] == ["seg2"]
+    assert "R^2" in warns[0]["message"]
+    assert doc["loci"] == {"seg10": "ok", "seg2": "review", "seg6": "ok"}
 
 
 def test_a_single_locus_report_keeps_its_old_shape(tmp_path):

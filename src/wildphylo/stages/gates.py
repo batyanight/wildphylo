@@ -1724,20 +1724,12 @@ def compare_builds(
             )
 
     # --- temporal signal ----------------------------------------------------
-    t_prev, t_curr = read_temporal(prev), read_temporal(curr)
-    if t_prev and t_curr:
-        # `gates temporal` nests the fit under regressions[0].
-        t_prev, t_curr = _first_regression(t_prev), _first_regression(t_curr)
-        for key, label, tol in (("r_squared", "R^2", 0.5), ("slope", "clock slope", 0.5)):
-            pv, cv = t_prev.get(key), t_curr.get(key)
-            if isinstance(pv, (int, float)) and isinstance(cv, (int, float)) and pv:
-                # Signed, because the direction is the whole point: R^2
-                # falling is a regression and R^2 rising is not, and an
-                # absolute magnitude printed with a + reads as the opposite
-                # of what happened.
-                change = (cv - pv) / abs(pv)
-                msg = f"{label} {pv:.4g} -> {cv:.4g} ({change:+.0%})"
-                c.add("warn" if abs(change) > tol else "note", "temporal", msg)
+    if locus_auspice is None:
+        _compare_temporal(c, read_temporal(prev), read_temporal(curr))
+    else:
+        for locus in locus_auspice:
+            name = f"temporal/{locus}_temporal_signal.json"
+            _compare_temporal(c, read_json(prev / name), read_json(curr / name), locus)
 
     # --- every gate verdict -------------------------------------------------
     g_prev, g_curr = gate_verdicts(prev), gate_verdicts(curr)
@@ -1756,18 +1748,47 @@ def compare_builds(
         level = "error" if after < before else "note"
         direction = "regressed" if after < before else "improved"
         scope = name.partition(":")[2]
-        locus = scope if locus_auspice and scope in locus_auspice else None
-        c.add(level, "gates", f"{name} {direction}: {pv} -> {cv}", locus)
+        gate_locus = scope if locus_auspice and scope in locus_auspice else None
+        c.add(level, "gates", f"{name} {direction}: {pv} -> {cv}", gate_locus)
 
     # --- TMRCA --------------------------------------------------------------
     if locus_auspice is None:
         _compare_tmrca(c, current_auspice, previous_auspice, max_tmrca_shift)
     else:
         for locus, (cur_doc, prev_doc) in locus_auspice.items():
+            if cur_doc is None and prev_doc is not None:
+                c.add(
+                    "error",
+                    "tmrca",
+                    f"{locus}: the previous build had a dataset for {locus} and the "
+                    "current build has none. A locus that leaves a build takes every "
+                    "sequence of that locus with it, a regression until explained",
+                    locus,
+                )
+                continue
             _compare_tmrca(c, cur_doc, prev_doc, max_tmrca_shift, locus)
         c.loci = {locus: c.locus_verdict(locus) for locus in locus_auspice}
 
     return c
+
+
+def _compare_temporal(c: Comparison, t_prev: Any, t_curr: Any, locus: str | None = None) -> None:
+    """Compare R squared and clock slope of two temporal reports; ``locus`` tags the findings."""
+    if not (t_prev and t_curr and isinstance(t_prev, dict) and isinstance(t_curr, dict)):
+        return
+    tag = f"{locus}: " if locus else ""
+    # `gates temporal` nests the fit under regressions[0].
+    t_prev, t_curr = _first_regression(t_prev), _first_regression(t_curr)
+    for key, label, tol in (("r_squared", "R^2", 0.5), ("slope", "clock slope", 0.5)):
+        pv, cv = t_prev.get(key), t_curr.get(key)
+        if isinstance(pv, (int, float)) and isinstance(cv, (int, float)) and pv:
+            # Signed, because the direction is the whole point: R^2
+            # falling is a regression and R^2 rising is not, and an
+            # absolute magnitude printed with a + reads as the opposite
+            # of what happened.
+            change = (cv - pv) / abs(pv)
+            msg = f"{tag}{label} {pv:.4g} -> {cv:.4g} ({change:+.0%})"
+            c.add("warn" if abs(change) > tol else "note", "temporal", msg, locus)
 
 
 def _compare_tmrca(
@@ -1852,21 +1873,22 @@ def _per_locus(b: Build) -> bool:
     return len(b.loci()) > 1 and not a.locus and a.current is None and a.previous is None
 
 
-def _locus_datasets(b: Build, curr: Path, prev: Path) -> dict[str, tuple[Any, Any]]:
+def _locus_datasets(b: Build, prev: Path) -> dict[str, tuple[Any, Any]]:
     """Each locus's ``(current, previous)`` Auspice documents.
 
-    A locus whose current dataset is missing gets no previous one either:
-    ``_previous_auspice`` takes a lone previous file whatever it is called, and
-    that file could be another locus.
+    The previous document is the file of the same name in the previous build and
+    nothing else. A differently named dataset there could be another locus, so
+    there is no fallback; a locus with no previous file has no past to compare.
     """
     out: dict[str, tuple[Any, Any]] = {}
     for locus in b.loci():
         path = dataset_path(b.layout, b.cfg, locus)
         if not path.is_file():
-            log.info("no Auspice dataset at %s; comparing %s without a TMRCA", path, locus)
-            out[locus] = (None, None)
-            continue
-        out[locus] = (read_json(path), _previous_auspice(prev, path, curr))
+            log.info("no Auspice dataset at %s for %s", path, locus)
+        out[locus] = (
+            read_json(path) if path.is_file() else None,
+            read_json(prev / "auspice" / path.name),
+        )
     return out
 
 
@@ -2053,7 +2075,7 @@ def compare(args: argparse.Namespace) -> int:
 
     prev, curr = builds[-2], builds[-1]
 
-    locus_auspice = _locus_datasets(build, curr, prev) if build and _per_locus(build) else None
+    locus_auspice = _locus_datasets(build, prev) if build and _per_locus(build) else None
     cur_doc = read_json(args.current) if args.current else None
     if args.current and cur_doc is None:
         log.error("could not read %s as JSON", args.current)
