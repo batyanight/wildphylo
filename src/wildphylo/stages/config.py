@@ -63,9 +63,12 @@ def checks() -> list[tuple[str, bool, str]]:
         (
             "package is installed",
             bool(dist_version),
-            dist_version or 'no distribution metadata; run `pip install -e ".[dev]"`',
+            dist_version or "no distribution metadata",
         )
     )
+    # The remedy depends on which metadata was read: a leftover egg-info in the
+    # current directory shadows a sound install, and reinstalling keeps it (#51).
+    source = importlib.metadata.distribution("wildphylo").locate_file("") if dist_version else ""
     # The failure this check exists for: pip reported 0.1.0 while the module
     # would not import at all, so pytest, the CLI and every Snakemake dry run
     # were broken in the same environment with three different error messages.
@@ -73,7 +76,8 @@ def checks() -> list[tuple[str, bool, str]]:
         (
             "installed version matches the imported module",
             bool(dist_version) and dist_version == module_version,
-            f"metadata says {dist_version or '(none)'}, module says {module_version}",
+            f"metadata says {dist_version or '(none)'}, module says {module_version}"
+            + (f" (metadata read from {Path(str(source)).resolve()})" if source else ""),
         )
     )
 

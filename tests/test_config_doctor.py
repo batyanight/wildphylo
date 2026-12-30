@@ -54,12 +54,14 @@ def test_doctor_fails_when_the_metadata_version_disagrees(monkeypatch, caplog):
     assert "pip install -e" in caplog.text
 
 
-def test_doctor_fails_when_the_package_is_not_installed(monkeypatch):
+def test_doctor_fails_when_the_package_is_not_installed(monkeypatch, caplog):
     def raise_missing(_name):
         raise config_stage.importlib.metadata.PackageNotFoundError(_name)
 
     monkeypatch.setattr(config_stage.importlib.metadata, "version", raise_missing)
+    caplog.set_level(logging.INFO, logger="wildphylo.config")
     assert run_cli("config", "doctor") == 1
+    assert caplog.text.count("pip install -e") == 1, "the remedy is named once"
 
 
 def test_doctor_fails_when_the_console_script_is_missing(monkeypatch):
