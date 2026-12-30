@@ -654,6 +654,10 @@ def annotation_feature_spans(ann: dict[str, Any]) -> list[tuple[str, int, int]]:
     return out
 
 
+BACKUP_SUFFIX = ".bak.json"
+"""What every backup file name ends with; ``gates compare`` skips files that end with it."""
+
+
 def backup_if_overwriting(output: Path, enabled: bool = True) -> Path | None:
     """Copy ``output`` to a timestamped ``.bak.json`` before it is overwritten.
 
@@ -665,7 +669,7 @@ def backup_if_overwriting(output: Path, enabled: bool = True) -> Path | None:
     if not enabled or not output.is_file():
         return None
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    dest = output.with_suffix(f".{stamp}.bak.json")
+    dest = output.with_suffix(f".{stamp}{BACKUP_SUFFIX}")
     dest.write_bytes(output.read_bytes())
     log.info("backed up existing %s -> %s", output, dest)
     return dest

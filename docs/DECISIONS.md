@@ -1027,10 +1027,31 @@ reads the report; a whole locus could leave a build and the verdict stay `ok`.
 
 ### Pitfalls
 
-A locus taken out of the config's analysed loci is also a regression (decided and added to this record on 2026-12-30, home#565). The comparison looks for datasets of the previous build that no current locus owns, and each is a regression. A file in the previous build's `auspice/` counts as a locus's dataset only when it is named `<build_name>_<locus>.json` and `<locus>` is not an Auspice sidecar (`root-sequence`, `tip-frequencies` or `measurements`, bare or after a locus name and an underscore). The previous build's config is not available, so the file name is all there is to go on; the rule is as narrow as the naming allows. A locus that is still analysed and whose dataset failed to build is a regression too, and needs the same explaining or `--exit-zero` as any other.
+A locus taken out of the config's analysed loci is also a regression (decided and
+added to this record on 2026-12-30, home#565): the comparison looks for datasets of
+the previous build that no current locus owns, and each is a regression, whether
+the current build has several loci or one. A file in the previous build's `auspice/` counts as a locus's dataset only when it is named `<build_name>_<locus>.json`, `<locus>` is no current locus, the name does not end in `.bak.json` (the backups `auspice entropy` writes) and `<locus>` is not an Auspice sidecar (`root-sequence`, `tip-frequencies` or `measurements`, bare or after a locus name and an underscore). The previous config is
+not kept, so the file name is all there is to go on. A locus that is still
+analysed and whose dataset failed to build is a regression too, and needs the same
+explaining or `--exit-zero` as any other.
+
+What the rule cannot see:
+
+- A file of another build whose name begins with this build's name and an
+  underscore (for example `<build_name>_eu_seg2.json`) is read as a removed locus.
+- A locus whose name ends in a sidecar's name is skipped, and `config.py` puts no
+  rule on locus names.
+- A previous single-locus build beside a current multi-locus one, or a changed
+  `build_name`, hides every old dataset, and nothing is reported.
+- When the current build has one locus, its own previous dataset is compared only
+  if it is the only dataset in the previous build (the old single-dataset rule,
+  because the current file has no locus in its name). With several datasets before,
+  the surviving locus is not compared and the report does not say so.
 
 ### How to revisit
 
 The rule is the branch in `_compare_locus_dataset` (`stages/gates.py`); lowering
-it to a warning is a change of its level there, tested in
+it to a warning is a change of its level there. Which files count as a removed
+locus's dataset is decided by `_removed_datasets` and `_dataset_locus`, and the
+backup name by `BACKUP_SUFFIX` in `stages/auspice.py`. The rule is tested in
 `tests/test_compare_builds.py`.

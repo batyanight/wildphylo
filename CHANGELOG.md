@@ -22,11 +22,14 @@ changed number are in `docs/DECISIONS.md`.
   and a `locus` key on findings that belong to one locus; the build `verdict` is
   `regression` if any locus is (home#536, home#549). Single-locus reports are
   unchanged. A locus that had a dataset in the previous build and has none now
-  is a `regression` (exit 1; `publish dataset` refuses; DR-018), decided by the file existing and not by its parsing; a locus new in the
-  current build is a note. A previous-build dataset that no current locus owns (a locus removed
-  from the config) is a `regression` too; sidecar files are not datasets (DR-018, home#565). Each locus takes its previous dataset by name only,
-  and R squared and clock slope are compared per locus. `rule all` now requests the comparison for an unblocked multi-locus
-  config too.
+  is a `regression` (exit 1; `publish dataset` refuses; DR-018), decided by the
+  file existing and not by its parsing; a locus new in the current build is a
+  note. A previous-build dataset that no current locus owns (a locus removed
+  from the config, also when one locus is left) is a `regression` too; sidecar
+  files and `.bak.json` backups are not datasets (DR-018, home#565). Each locus
+  takes its previous dataset by name only, and R squared and clock slope are
+  compared per locus. `rule all` now requests the comparison for an unblocked
+  multi-locus config too.
 * `rule all` requests the build comparison (`build_comparison.md`), so a
   default run compares the rebuild with the previous build. It is not
   requested when a locus is blocked by `on_fail: stop` (the rule needs every

@@ -48,6 +48,7 @@ from wildphylo.config import ConfigError, load
 from wildphylo.layout import dataset_path
 from wildphylo.preflight import Checks, check_convergence
 from wildphylo.segments import assess_congruence
+from wildphylo.stages.auspice import BACKUP_SUFFIX
 from wildphylo.stepargs import Build, UsageError, add_build_dir_arguments, fail, resolve
 from wildphylo.temporal import assess as assess_temporal_signal
 
@@ -1943,11 +1944,7 @@ def _locus_datasets(b: Build, prev: Path) -> dict[str, tuple[Any, Any]]:
     None, so that a build having a dataset does not depend on its parsing.
 
     A locus of the previous build that no current locus owns is added with no
-    current document, so it is a lost locus (home#565). A file in the previous
-    ``auspice/`` is such a locus's dataset only when it is named
-    ``<build_name>_<locus>.json`` and ``<locus>`` is not an Auspice sidecar
-    (``root-sequence``, ``tip-frequencies`` or ``measurements``, bare or after
-    a locus name and an underscore).
+    current document, so it is a lost locus (see :func:`_removed_datasets`).
     """
     out: dict[str, tuple[Any, Any]] = {}
     for locus in b.loci():
@@ -1955,11 +1952,28 @@ def _locus_datasets(b: Build, prev: Path) -> dict[str, tuple[Any, Any]]:
         if not path.is_file():
             log.info("no Auspice dataset at %s for %s", path, locus)
         out[locus] = (_read_dataset(path), _read_dataset(prev / "auspice" / path.name))
+    for locus, doc in _removed_datasets(b, prev).items():
+        out[locus] = (None, doc)
+    return out
+
+
+def _removed_datasets(b: Build, prev: Path) -> dict[str, Any]:
+    """The previous build's datasets that no current locus owns, by locus (home#565).
+
+    A file in the previous ``auspice/`` is such a dataset only when it is named
+    ``<build_name>_<locus>.json``, ``<locus>`` is no current locus, the name is
+    not a backup (``BACKUP_SUFFIX``) and ``<locus>`` is not an Auspice sidecar
+    (``root-sequence``, ``tip-frequencies`` or ``measurements``, bare or after a
+    locus name and an underscore). The previous config is not kept, so the file
+    name is all there is to go on.
+    """
     build_name = str((b.cfg.get("nextstrain") or {}).get("build_name") or "")
+    owned = set(b.loci())
+    out: dict[str, Any] = {}
     for old in sorted(prev.glob("auspice/*.json")):
         found = _dataset_locus(old.name, build_name)
-        if found is not None and found not in out:
-            out[found] = (None, _read_dataset(old))
+        if found is not None and found not in owned:
+            out[found] = _read_dataset(old)
     return out
 
 
@@ -1972,7 +1986,11 @@ def _dataset_locus(filename: str, build_name: str) -> str | None:
     if not build_name or not (filename.startswith(prefix) and filename.endswith(".json")):
         return None
     locus = filename[len(prefix) : -len(".json")]
-    if not locus or any(locus == s or locus.endswith(f"_{s}") for s in _SIDECARS):
+    if (
+        not locus
+        or filename.endswith(BACKUP_SUFFIX)
+        or any(locus == s or locus.endswith(f"_{s}") for s in _SIDECARS)
+    ):
         return None
     return locus
 
@@ -2185,6 +2203,10 @@ def compare(args: argparse.Namespace) -> int:
         previous_auspice=prev_doc,
         locus_auspice=locus_auspice,
     )
+
+    if build and locus_auspice is None and len(build.loci()) == 1 and not args.previous:
+        for locus, doc in _removed_datasets(build, prev).items():
+            _compare_locus_dataset(c, locus, None, doc, args.max_tmrca_shift)
 
     text = render_comparison(c)
     log.info("\n%s", text)
