@@ -1027,11 +1027,11 @@ reads the report; a whole locus could leave a build and the verdict stay `ok`.
 
 ### Pitfalls
 
-Dropping a locus on purpose (removing it from the config's analysed loci) is
-not distinguished from losing one by accident: the comparison reads the
-datasets of the loci the config analyses, so a removed locus is not compared at
-all, but a locus still analysed whose dataset failed to build is a regression
-and needs the same explaining or `--exit-zero` as any other.
+A locus taken out of the config's analysed loci is not caught. The comparison
+reads the datasets of the loci the current config analyses, so the previous
+build's dataset for a removed locus is never looked at and the verdict stays
+`ok`. A locus that is still analysed and whose dataset failed to build is a
+regression, and needs the same explaining or `--exit-zero` as any other.
 
 ### How to revisit
 
