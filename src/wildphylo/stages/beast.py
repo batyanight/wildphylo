@@ -693,6 +693,12 @@ def tip_uncertainty_problem(metadata: Path | None, labels: Iterable[str]) -> str
             "metadata. " + fix
         )
     accs = {lbl.split("|")[0] for lbl in labels}
+    have = set(df["accession"].astype(str).str.split(".").str[0])
+    if missing := sorted(accs - have):
+        return (
+            f"ERROR: {len(missing)} tips are missing from {metadata} (e.g. "
+            f"{missing[0]}), so their date uncertainty is unknown. " + fix
+        )
     sub = df[df["accession"].astype(str).str.split(".").str[0].isin(accs)]
     unc = pd.to_numeric(sub["date_uncertainty_years"], errors="coerce")
     if unc.notna().sum() == 0:

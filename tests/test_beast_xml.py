@@ -572,3 +572,17 @@ def test_xml_without_aln_or_build_dir_is_a_usage_error(caplog):
     caplog.set_level(logging.ERROR, logger="wildphylo")
     assert run_cli("beast", "xml").returncode == 2
     assert "--aln is required" in caplog.text
+
+
+def test_tip_missing_from_metadata_is_named_as_missing(aln, tmp_path):
+    """A tip absent from the metadata is not a precision problem; the message
+    must say which tips are missing, not blame their precision."""
+    cfg = cfg_variant(tmp_path)
+    meta = write_meta(tmp_path, uncertainty=0.0, precision="day")
+    rows = meta.read_text().splitlines()
+    meta.write_text("\n".join(r for r in rows if not r.startswith("ACC00009")) + "\n")
+    out = tmp_path / "i.xml"
+    r = run(aln, out, "--config", cfg, "--metadata", meta)
+    assert r.returncode == 1
+    assert "missing from" in r.stdout + r.stderr
+    assert "not day-precision" not in r.stdout + r.stderr
