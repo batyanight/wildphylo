@@ -1002,3 +1002,39 @@ A failing comparison (verdict `regression`) makes the run exit non-zero. If that
 proves too noisy, run the gate with `--exit-zero` in the `publish` rule (option 3
 in home#535); the record is still written. Requesting the comparison for a
 partial build is a change to `select_targets` and to `rule publish`'s input.
+
+## DR-018 — A locus that loses its dataset between builds is a regression
+
+Decided by Batya on 2026-12-30 (home#559, with home#549): option 1, regression.
+When a locus had an Auspice dataset in the previous build and has none in the
+current build, `gates compare` gives that locus the verdict `regression`, so the
+build's verdict is `regression`, the comparison exits 1 and `publish dataset`
+refuses. A locus that is new in the current build, or has no dataset in either
+build, stays a note.
+
+### Why
+
+A locus leaving a build takes every sequence of that locus with it, which is the
+case the standing rule exists for: a lost sequence or a moved TMRCA is a
+regression until explained. By home#549 any regressed locus fails the build.
+Whether a build has a dataset is decided by the file existing, not by its
+parsing, so a corrupt previous file cannot hide a lost locus.
+
+### Cost of the alternative
+
+A review verdict or a note exits 0, so nothing stops a release unless someone
+reads the report; a whole locus could leave a build and the verdict stay `ok`.
+
+### Pitfalls
+
+Dropping a locus on purpose (removing it from the config's analysed loci) is
+not distinguished from losing one by accident: the comparison reads the
+datasets of the loci the config analyses, so a removed locus is not compared at
+all, but a locus still analysed whose dataset failed to build is a regression
+and needs the same explaining or `--exit-zero` as any other.
+
+### How to revisit
+
+The rule is the branch in `_compare_locus_dataset` (`stages/gates.py`); lowering
+it to a warning is a change of its level there, tested in
+`tests/test_compare_builds.py`.

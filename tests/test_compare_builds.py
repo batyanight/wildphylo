@@ -646,6 +646,60 @@ def test_a_locus_is_never_compared_with_another_locus_s_dataset(tmp_path):
     assert rc == 1
 
 
+def _compare_with_unreadable_seg6(tmp_path, *, seg6_before, seg6_after):
+    """Run the compare with seg6's dataset in a build replaced by malformed JSON.
+
+    ``seg6_before`` and ``seg6_after`` are "ok", "broken" or None (no file).
+    """
+    root = tmp_path / "builds" / "btv"
+    roots = {"seg10": 1850.0, "seg2": 1998.0, "seg6": 1900.0}
+    builds = []
+    for date, state in (("20260101", seg6_before), ("20260201", seg6_after)):
+        b = _locus_build(root, date, roots)
+        f = b / "auspice" / "btv-phylodynamics_seg6.json"
+        if state is None:
+            f.unlink()
+        elif state == "broken":
+            f.write_text("{not json")
+        builds.append(b)
+    out_json = tmp_path / "cmp.json"
+    argv = ["gates", "compare", "--config", str(BTV_CONFIG)]
+    argv += ["--build-dir", str(builds[1]), "--out-json", str(out_json)]
+    return cli.main(argv), json.loads(out_json.read_text())
+
+
+def test_an_unreadable_previous_dataset_does_not_hide_a_lost_locus(tmp_path):
+    """The file existing, not parsing, decides whether the build had a dataset."""
+    rc, doc = _compare_with_unreadable_seg6(tmp_path, seg6_before="broken", seg6_after=None)
+    assert doc["loci"]["seg6"] == "regression"
+    assert doc["verdict"] == "regression"
+    assert "previous build had a dataset for seg6" in _seg6_findings(doc)[0]["message"]
+    assert rc == 1
+
+
+def test_an_unreadable_current_dataset_says_it_cannot_be_read(tmp_path):
+    rc, doc = _compare_with_unreadable_seg6(tmp_path, seg6_before="ok", seg6_after="broken")
+    seg6 = _seg6_findings(doc)
+    assert doc["loci"]["seg6"] == "regression"
+    assert "btv-phylodynamics_seg6.json" in seg6[0]["message"]
+    assert "cannot be read" in seg6[0]["message"]
+    assert "has none" not in seg6[0]["message"]
+    assert rc == 1
+
+
+def test_an_unreadable_previous_dataset_is_a_note_that_says_so(tmp_path):
+    rc, doc = _compare_with_unreadable_seg6(tmp_path, seg6_before="broken", seg6_after="ok")
+    seg6 = _seg6_findings(doc)
+    assert [f["level"] for f in seg6] == ["note"]
+    assert "previous dataset" in seg6[0]["message"]
+    assert "btv-phylodynamics_seg6.json" in seg6[0]["message"]
+    assert "could not be read" in seg6[0]["message"]
+    assert "only one build" not in seg6[0]["message"]
+    assert doc["loci"]["seg6"] == "ok"
+    assert doc["verdict"] == "ok"
+    assert rc == 0
+
+
 def test_r_squared_is_compared_for_each_locus_with_its_locus_tag(tmp_path):
     """seg2's R^2 collapses with its verdict unchanged; seg10 is steady. The warning is seg2's."""
     steady = real_temporal("pass", 0.8, 1e-3)

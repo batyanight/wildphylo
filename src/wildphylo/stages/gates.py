@@ -1673,10 +1673,17 @@ def compare_builds(
     """Compare two dated builds: accessions, temporal signal, gate verdicts, TMRCA.
 
     ``locus_auspice`` maps each locus of a multi-locus build to its
-    ``(current, previous)`` Auspice documents. Given, the TMRCA is compared per
-    locus, findings that name a locus are charged to it, and the report carries
-    a verdict per locus. The build verdict is still the worst finding of all:
-    a build with one regressed locus is a regression (home#549).
+    ``(current, previous)`` Auspice documents: ``None`` when the build has no
+    dataset file for the locus, an :class:`UnreadableDataset` when the file is
+    there and does not parse. Given:
+
+    - the TMRCA is compared per locus; a locus that had a dataset in the previous
+      build and has none now is a regression, and one that is new is a note;
+    - R squared and clock slope are compared per locus, from each locus's own
+      temporal report;
+    - findings that name a locus are charged to it, and the report carries a
+      verdict per locus. The build verdict is still the worst finding of all: a
+      build with one regressed locus is a regression (home#549, home#559).
     """
     c = Comparison(pathogen=pathogen, previous=prev.name, current=curr.name)
 
@@ -1756,17 +1763,7 @@ def compare_builds(
         _compare_tmrca(c, current_auspice, previous_auspice, max_tmrca_shift)
     else:
         for locus, (cur_doc, prev_doc) in locus_auspice.items():
-            if cur_doc is None and prev_doc is not None:
-                c.add(
-                    "error",
-                    "tmrca",
-                    f"{locus}: the previous build had a dataset for {locus} and the "
-                    "current build has none. A locus that leaves a build takes every "
-                    "sequence of that locus with it, a regression until explained",
-                    locus,
-                )
-                continue
-            _compare_tmrca(c, cur_doc, prev_doc, max_tmrca_shift, locus)
+            _compare_locus_dataset(c, locus, cur_doc, prev_doc, max_tmrca_shift)
         c.loci = {locus: c.locus_verdict(locus) for locus in locus_auspice}
 
     return c
@@ -1789,6 +1786,61 @@ def _compare_temporal(c: Comparison, t_prev: Any, t_curr: Any, locus: str | None
             change = (cv - pv) / abs(pv)
             msg = f"{tag}{label} {pv:.4g} -> {cv:.4g} ({change:+.0%})"
             c.add("warn" if abs(change) > tol else "note", "temporal", msg, locus)
+
+
+@dataclass(frozen=True)
+class UnreadableDataset:
+    """An Auspice dataset file that exists and does not parse (a stand-in for its document)."""
+
+    name: str
+
+
+def _compare_locus_dataset(
+    c: Comparison, locus: str, current: Any, previous: Any, max_shift: float
+) -> None:
+    """Add the findings for one locus's pair of datasets in a multi-locus build.
+
+    Whether a build had a dataset is decided by the file existing, not by its
+    parsing: a lost dataset is a regression whether or not the old file was
+    readable (home#559).
+    """
+    if isinstance(current, UnreadableDataset):
+        if previous is None:
+            c.add(
+                "note",
+                "tmrca",
+                f"{locus}: the current dataset {current.name} is there and cannot be read",
+                locus,
+            )
+        else:
+            c.add(
+                "error",
+                "tmrca",
+                f"{locus}: the current dataset {current.name} is there and cannot be read, "
+                "so the build cannot be compared with the previous one",
+                locus,
+            )
+        return
+    if current is None and previous is not None:
+        c.add(
+            "error",
+            "tmrca",
+            f"{locus}: the previous build had a dataset for {locus} and the "
+            "current build has none. A locus that leaves a build takes every "
+            "sequence of that locus with it, a regression until explained",
+            locus,
+        )
+        return
+    if isinstance(previous, UnreadableDataset):
+        c.add(
+            "note",
+            "tmrca",
+            f"{locus}: the previous dataset {previous.name} could not be read, "
+            "so the TMRCA could not be compared",
+            locus,
+        )
+        return
+    _compare_tmrca(c, current, previous, max_shift, locus)
 
 
 def _compare_tmrca(
@@ -1873,22 +1925,29 @@ def _per_locus(b: Build) -> bool:
     return len(b.loci()) > 1 and not a.locus and a.current is None and a.previous is None
 
 
+def _read_dataset(path: Path) -> Any:
+    """The parsed dataset, None if there is no file, an UnreadableDataset if it does not parse."""
+    if not path.is_file():
+        return None
+    doc = read_json(path)
+    return doc if doc is not None else UnreadableDataset(path.name)
+
+
 def _locus_datasets(b: Build, prev: Path) -> dict[str, tuple[Any, Any]]:
     """Each locus's ``(current, previous)`` Auspice documents.
 
     The previous document is the file of the same name in the previous build and
     nothing else. A differently named dataset there could be another locus, so
     there is no fallback; a locus with no previous file has no past to compare.
+    A file that exists but does not parse is an :class:`UnreadableDataset`, not
+    None, so that a build having a dataset does not depend on its parsing.
     """
     out: dict[str, tuple[Any, Any]] = {}
     for locus in b.loci():
         path = dataset_path(b.layout, b.cfg, locus)
         if not path.is_file():
             log.info("no Auspice dataset at %s for %s", path, locus)
-        out[locus] = (
-            read_json(path) if path.is_file() else None,
-            read_json(prev / "auspice" / path.name),
-        )
+        out[locus] = (_read_dataset(path), _read_dataset(prev / "auspice" / path.name))
     return out
 
 
