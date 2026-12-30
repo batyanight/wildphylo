@@ -1823,14 +1823,7 @@ def _compare_locus_dataset(
             )
         return
     if current is None and previous is not None:
-        c.add(
-            "error",
-            "tmrca",
-            f"{locus}: the previous build had a dataset for {locus} and the "
-            "current build has none. A locus that leaves a build takes every "
-            "sequence of that locus with it, a regression until explained",
-            locus,
-        )
+        _add_lost_locus(c, locus, locus)
         return
     if isinstance(previous, UnreadableDataset):
         c.add(
@@ -1842,6 +1835,18 @@ def _compare_locus_dataset(
         )
         return
     _compare_tmrca(c, current, previous, max_shift, locus)
+
+
+def _add_lost_locus(c: Comparison, name: str, charged_to: str | None) -> None:
+    """The finding for a locus that had a dataset in the previous build and has none now."""
+    c.add(
+        "error",
+        "tmrca",
+        f"{name}: the previous build had a dataset for {name} and the "
+        "current build has none. A locus that leaves a build takes every "
+        "sequence of that locus with it, a regression until explained",
+        charged_to,
+    )
 
 
 def _compare_tmrca(
@@ -2204,9 +2209,11 @@ def compare(args: argparse.Namespace) -> int:
         locus_auspice=locus_auspice,
     )
 
-    if build and locus_auspice is None and len(build.loci()) == 1 and not args.previous:
-        for locus, doc in _removed_datasets(build, prev).items():
-            _compare_locus_dataset(c, locus, None, doc, args.max_tmrca_shift)
+    if build and locus_auspice is None:
+        # One dataset is compared, so the report has no per-locus keys: the
+        # removed locus is named in the message only.
+        for locus in _removed_datasets(build, prev):
+            _add_lost_locus(c, locus, None)
 
     text = render_comparison(c)
     log.info("\n%s", text)

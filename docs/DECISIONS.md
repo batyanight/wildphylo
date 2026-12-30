@@ -1030,10 +1030,22 @@ reads the report; a whole locus could leave a build and the verdict stay `ok`.
 A locus taken out of the config's analysed loci is also a regression (decided and
 added to this record on 2026-12-30, home#565): the comparison looks for datasets of
 the previous build that no current locus owns, and each is a regression, whether
-the current build has several loci or one. A file in the previous build's `auspice/` counts as a locus's dataset only when it is named `<build_name>_<locus>.json`, `<locus>` is no current locus, the name does not end in `.bak.json` (the backups `auspice entropy` writes) and `<locus>` is not an Auspice sidecar (`root-sequence`, `tip-frequencies` or `measurements`, bare or after a locus name and an underscore). The previous config is
+the current build has several loci or one. A file in the previous build's
+`auspice/` counts as a locus's dataset only when it is named
+`<build_name>_<locus>.json`, `<locus>` is no current locus, the name does not end
+in `.bak.json` (the backups `auspice entropy` writes) and `<locus>` is not an
+Auspice sidecar (`root-sequence`, `tip-frequencies` or `measurements`, bare or
+after a locus name and an underscore). The previous config is
 not kept, so the file name is all there is to go on. A locus that is still
 analysed and whose dataset failed to build is a regression too, and needs the same
 explaining or `--exit-zero` as any other.
+
+The scan runs whenever `--build-dir` and `--config` are given, with or without
+`--locus`, `--current` and `--previous`: a locus is owned when it is in the config's
+analysed loci, whether or not `--locus` selected it. In those modes (one dataset
+compared) the report keeps its single-locus shape, so the removed locus is named
+in the finding's message and the finding has no `locus` key. Without `--build-dir` the
+config is not read, the build name and the loci are unknown, and the scan does not run.
 
 What the rule cannot see:
 

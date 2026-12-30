@@ -474,7 +474,7 @@ def test_a_multi_locus_compare_works_for_the_alphabetically_first_locus_too(tmp_
 def test_no_matching_previous_locus_is_a_note_not_a_guess(tmp_path):
     """The previous build has only other loci: say the TMRCA was not compared."""
     root = tmp_path / "builds" / "btv"
-    _locus_build(root, "20260101", {"seg10": 1850.0, "seg3": 1900.0})
+    _locus_build(root, "20260101", {"seg10": 1850.0, "seg6": 1900.0})
     _locus_build(root, "20260201", {"seg10": 1851.0, "seg2": 1999.0})
     out_json = tmp_path / "cmp.json"
     argv = ["gates", "compare", "--config", str(BTV_CONFIG), "--locus", "seg2"]
@@ -857,9 +857,9 @@ def test_a_single_locus_build_with_no_other_dataset_before_stays_clean(tmp_path)
 # --- the scan also runs with --previous and --locus (home#565) -----------------
 
 
-def _previous_file(tmp_path):
+def _previous_file(tmp_path, tmrca=1998.0):
     p = tmp_path / "prev-dataset.json"
-    p.write_text(json.dumps(auspice(1850.0)))
+    p.write_text(json.dumps(auspice(tmrca)))
     return str(p)
 
 
@@ -869,7 +869,7 @@ def _errors(doc):
 
 def test_a_removed_locus_is_caught_with_previous_on_a_single_locus_config(tmp_path):
     rc, doc = _compare_after_loci_were_dropped(
-        tmp_path, ["seg2"], ["seg2", "seg10"], ["--previous", _previous_file(tmp_path)]
+        tmp_path, ["seg2"], ["seg2", "seg10"], ["--previous", _previous_file(tmp_path, 1850.0)]
     )
     assert len(_errors(doc)) == 1 and "seg10" in _errors(doc)[0]
     assert "loci" not in doc and all("locus" not in f for f in doc["findings"])
@@ -885,7 +885,7 @@ def test_a_removed_locus_is_caught_with_locus_on_a_multi_locus_config(tmp_path):
 
 def test_locus_does_not_report_a_locus_that_is_still_in_the_config(tmp_path):
     """seg6 and seg10 are in the config and in both builds; only seg9 left."""
-    rc, doc = _compare_all_loci_with_locus(tmp_path, ["--locus", "seg2"])
+    _, doc = _compare_all_loci_with_locus(tmp_path, ["--locus", "seg2"])
     assert not any("seg6" in m or "seg10" in m for m in _errors(doc))
 
 
