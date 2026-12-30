@@ -738,7 +738,7 @@ def test_a_single_locus_report_keeps_its_old_shape(tmp_path):
 
 _BEFORE = {"seg10": 1850.0, "seg2": 1998.0}
 _AFTER = {"seg10": 1850.5, "seg2": 1998.5}
-_DS = "auspice/btv-phylodynamics_"
+_DATASET_PREFIX = "auspice/btv-phylodynamics_"
 
 
 def _compare_with_extra_before(tmp_path, names):
@@ -750,7 +750,7 @@ def _compare_with_extra_before(tmp_path, names):
 @pytest.mark.parametrize("removed", ["seg9", "seg3"])
 def test_a_locus_removed_from_the_config_is_a_regression(tmp_path, removed):
     """seg9 is in no config; seg3 is listed but not analysed. Both left the build."""
-    rc, doc = _compare_with_extra_before(tmp_path, [f"{_DS}{removed}.json"])
+    rc, doc = _compare_with_extra_before(tmp_path, [f"{_DATASET_PREFIX}{removed}.json"])
     assert doc["verdict"] == "regression"
     assert doc["loci"][removed] == "regression"
     hits = [f for f in doc["findings"] if f.get("locus") == removed]
@@ -767,6 +767,8 @@ def test_a_locus_removed_from_the_config_is_a_regression(tmp_path, removed):
         "btv-phylodynamics_measurements.json",
         "btv-phylodynamics_seg9_root-sequence.json",
         "btv-phylodynamics_seg2_tip-frequencies.json",
+        "btv-phylodynamics_seg2.20260105-101500.bak.json",
+        "btv-phylodynamics_seg9.20260105-101500.bak.json",
     ],
 )
 def test_a_sidecar_file_of_the_previous_build_is_not_a_regression(tmp_path, sidecar):
@@ -787,8 +789,8 @@ def test_a_file_that_is_not_a_dataset_of_this_build_is_not_a_regression(tmp_path
 
 
 def test_a_removed_locus_gets_its_own_verdict_and_fails_the_exit_code(tmp_path):
-    """`publish dataset` reads only the verdict (tests/test_publish.py refuses a regression)."""
-    rc, doc = _compare_with_extra_before(tmp_path, [f"{_DS}seg9.json"])
+    """The removed locus has its own verdict in `loci`, and the exit code is 1."""
+    rc, doc = _compare_with_extra_before(tmp_path, [f"{_DATASET_PREFIX}seg9.json"])
     assert doc["loci"] == {"seg10": "ok", "seg2": "ok", "seg6": "ok", "seg9": "regression"}
     assert rc == 1
 
@@ -802,3 +804,46 @@ def test_a_single_locus_build_ignores_other_files_in_the_previous_auspice(tmp_pa
     argv = ["gates", "compare", "--builds-dir", str(root), "--out-json", str(out_json)]
     assert cli.main(argv) == 0
     assert "loci" not in json.loads(out_json.read_text())
+
+
+def _compare_after_loci_were_dropped(tmp_path, kept, before):
+    """btv config with only ``kept`` analysed; the previous build holds datasets for ``before``."""
+    cfg = yaml.safe_load(BTV_CONFIG.read_text())
+    for item in cfg["loci"]:
+        item["analyse"] = item["name"] in kept
+    config = tmp_path / "btv-fewer.yaml"
+    config.write_text(yaml.safe_dump(cfg))
+    root = tmp_path / "builds" / cfg["id"]
+    _locus_build(root, "20260101", dict.fromkeys(before, 1850.0))
+    cur = make_build(root, "20260201", accs=["A"])
+    (cur / "auspice").mkdir(exist_ok=True)
+    for locus in kept:
+        name = "btv-phylodynamics" if len(kept) == 1 else f"btv-phylodynamics_{locus}"
+        (cur / "auspice" / f"{name}.json").write_text(json.dumps(auspice(1850.5)))
+    out_json = tmp_path / "cmp.json"
+    argv = ["gates", "compare", "--config", str(config), "--build-dir", str(cur)]
+    argv += ["--out-json", str(out_json)]
+    return cli.main(argv), json.loads(out_json.read_text())
+
+
+def test_going_down_to_one_locus_reports_the_locus_that_left(tmp_path):
+    """Previous seg2 and seg10, the current config analyses seg2 only (home#565)."""
+    rc, doc = _compare_after_loci_were_dropped(tmp_path, ["seg2"], ["seg2", "seg10"])
+    assert doc["verdict"] == "regression"
+    hits = [f for f in doc["findings"] if f.get("locus") == "seg10"]
+    assert [f["level"] for f in hits] == ["error"]
+    assert not [f for f in doc["findings"] if f.get("locus") == "seg2" and f["level"] == "error"]
+    assert rc == 1
+
+
+def test_going_down_from_three_loci_to_one_names_each_locus_that_left(tmp_path):
+    rc, doc = _compare_after_loci_were_dropped(tmp_path, ["seg2"], ["seg2", "seg6", "seg10"])
+    named = {f["locus"] for f in doc["findings"] if f.get("level") == "error"}
+    assert named == {"seg6", "seg10"}
+    assert rc == 1
+
+
+def test_a_single_locus_build_with_no_other_dataset_before_stays_clean(tmp_path):
+    rc, doc = _compare_after_loci_were_dropped(tmp_path, ["seg2"], ["seg2"])
+    assert doc["verdict"] == "ok"
+    assert rc == 0
