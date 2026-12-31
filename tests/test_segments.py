@@ -194,9 +194,13 @@ def test_single_segment_yields_no_candidates():
 # --- reporting --------------------------------------------------------------
 
 
-def test_support_threshold_is_always_reported():
-    """RF is sensitive to this threshold; it must never be silent."""
-    r = assess_congruence({"seg2": t(CONGRUENT), "seg6": t(CONGRUENT)}, collapse_support=70.0)
+def test_support_threshold_is_reported_when_it_collapsed_a_split():
+    """RF is sensitive to this threshold; say so whenever it changed the comparison."""
+    weak = (
+        "((((A:1,B:1)20:1,(C:1,D:1)15:1)30:1,(E:1,F:1)22:1)25:2,"
+        "(((G:1,H:1)18:1,(I:1,J:1)12:1)28:1,(K:1,L:1)19:2)21:2);"
+    )
+    r = assess_congruence({"seg2": t(weak), "seg6": t(CONGRUENT)}, collapse_support=70.0)
     assert any("support below 70" in n for n in r.notes)
 
 
