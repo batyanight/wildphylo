@@ -174,8 +174,6 @@ def final_targets(wildcards):
     selection = select_targets(verdicts, config, L)
     if selection.blocked:
         logger.warning(blocked_warning(selection.blocked))
-    if selection.note:
-        logger.warning(selection.note)
     return selection.targets
 
 

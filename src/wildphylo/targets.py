@@ -7,8 +7,8 @@ holds the decision so it can be tested without a DAG.
 The build comparison is requested only when every locus passed. Its rule
 (``publish``) takes the Auspice dataset of every locus as input, so asking for
 it with a blocked locus would build the dataset that ``on_fail: stop`` exists
-to withhold (home#535). It is also requested only for a single-locus config,
-because ``gates compare`` cannot yet pick a dataset for several loci.
+to withhold (home#535). A multi-locus config is compared like a single-locus
+one: ``gates compare`` covers every locus in one run (home#536).
 """
 
 from __future__ import annotations
@@ -20,21 +20,12 @@ if TYPE_CHECKING:
     from wildphylo.layout import BuildLayout
 
 
-MULTI_LOCUS_NOTE = (
-    "The build comparison is not requested for a multi-locus config: "
-    "`wildphylo gates compare` needs --locus to find a dataset and exits 2 "
-    "without it (home#535). Compare by hand with `gates compare --locus L`."
-)
-
-
 @dataclass(frozen=True)
 class TargetSelection:
     targets: list[str]
     """Paths to request, as strings; empty when every locus is blocked."""
     blocked: list[str]
     """Loci whose Bayesian and Nextstrain steps are withheld, in config order."""
-    note: str | None = None
-    """A log line when the comparison is withheld for a reason other than a blocked locus."""
 
 
 def select_targets(
@@ -46,7 +37,7 @@ def select_targets(
     ``temporal_signal.on_fail`` is ``stop`` (the default). Dataset, convergence
     and the optional trait-signal and date-randomisation reports are requested
     for the passing loci. The build comparison is added only when no locus is
-    blocked and the config has a single locus (``note`` says why otherwise).
+    blocked.
     """
     loci = list(verdicts)
     on_fail = (cfg.get("temporal_signal") or {}).get("on_fail", "stop")
@@ -70,16 +61,9 @@ def select_targets(
         targets += [str(layout.trait_signal_report(x)) for x in passing]
     if (beast.get("date_randomisation") or {}).get("enabled"):
         targets += [str(layout.drt_summary(x)) for x in passing]
-    note = None
-    if blocked:
-        pass  # blocked_warning says the comparison is withheld
-    elif len(loci) > 1:
-        # `rule publish` itself resolves for several loci, but `gates compare`
-        # exits 2 without --locus, which would fail the end of every full run.
-        note = MULTI_LOCUS_NOTE
-    else:
+    if not blocked:  # with a blocked locus, blocked_warning says the comparison is withheld
         targets.append(str(layout.build_comparison()))
-    return TargetSelection(targets, blocked, note)
+    return TargetSelection(targets, blocked)
 
 
 def blocked_warning(blocked: list[str]) -> str:

@@ -23,12 +23,24 @@ changed number are in `docs/DECISIONS.md`.
   `beast xml` with `--aln` and no `--metadata` under the interval policy now
   exits 1. It used to write fixed tip dates with a NOTE and exit 0. A build with some such tips also stops: a tip that is missing from the metadata, or that is not day-precision and has a blank or zero uncertainty, is named (up to 10 per group) even when other tips have uncertainty (home#575). Day-precision tips with zero or blank uncertainty still pass.
 * Branch support is read from IQ-TREE's combined support labels (`SH-aLRT/UFboot`) (written when both `tree.alrt` and `tree.ufboot` are set) as the UFboot value. Before, `segments.collapse_support` never fired on such a tree and `tree clades` left the support columns empty. Congruence verdicts and clade support flags can change for trees with combined labels. The "splits with support below X were ignored" note is now written only when a split was collapsed A tree whose support labels cannot be read (three values, clade names) now gets a congruence note saying so when `segments.collapse_support` is set; no verdict or RF value changes (home#526; DR-019).
-* `rule all` requests the build comparison (`build_comparison.md`) for a
-  single-locus config, so a default run compares the rebuild with the previous
-  build. It is not requested when a locus is blocked by `on_fail: stop` (the
-  rule needs every locus's dataset; the gate warning says so), nor for a
-  multi-locus config, where `gates compare` exits 2 without `--locus` (a log
-  line says so). A comparison verdict of `regression` makes the run exit non-zero
+* `wildphylo gates compare --build-dir` on a multi-locus config no longer needs
+  `--locus`: it compares every locus in one run and writes one
+  `build_comparison.json`. The report gains a `loci` object (verdict per locus)
+  and a `locus` key on findings that belong to one locus; the build `verdict` is
+  `regression` if any locus is (home#536, home#549). Single-locus reports are
+  unchanged. A locus that had a dataset in the previous build and has none now
+  is a `regression` (exit 1; `publish dataset` refuses; DR-018), decided by the
+  file existing and not by its parsing; a locus new in the current build is a
+  note. A previous-build dataset that no current locus owns (a locus removed
+  from the config, also when one locus is left) is a `regression` too; sidecar
+  files and `.bak.json` backups are not datasets (DR-018, home#565). Each locus
+  takes its previous dataset by name only, and R squared and clock slope are
+  compared per locus. `rule all` now requests the comparison for an unblocked
+  multi-locus config too.
+* `rule all` requests the build comparison (`build_comparison.md`), so a
+  default run compares the rebuild with the previous build. It is not
+  requested when a locus is blocked by `on_fail: stop` (the rule needs every
+  locus's dataset; the gate warning says so). A comparison verdict of `regression` makes the run exit non-zero
   (home#535, wildphylo#12 fault 2; DR-017). Target selection moved to
   `wildphylo.targets.select_targets`.
 * `wildphylo gates compare` on a first build writes `build_comparison.json`
