@@ -110,6 +110,33 @@ outputs, and changes to the command line. An internal refactor with no visible
 effect needs no entry. The reasoning behind a changed number still goes in
 `docs/DECISIONS.md`; the changelog entry says what changed and points there.
 
+## Releases
+
+wildphylo is a tool that pathogen repositories pin by version, so every tag
+gets a published GitHub release with its changelog section as the notes. A
+release is one pull request and three commands:
+
+1. In a pull request, write the new version in `pyproject.toml`,
+   `src/wildphylo/__init__.py` and `CITATION.cff` (with `date-released`). A
+   test fails if the three disagree. In `CHANGELOG.md`, rename `## Unreleased`
+   to `## vX.Y.Z (YYYY-MM-DD)` and add an empty `## Unreleased` above it.
+2. After the merge, tag the merge commit and push the tag:
+
+   ```bash
+   git tag -a vX.Y.Z -m "wildphylo X.Y.Z"
+   git push origin vX.Y.Z
+   ```
+
+3. Publish the release with that version's changelog section as its notes:
+
+   ```bash
+   awk '/^## vX\.Y\.Z /{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+   gh release create vX.Y.Z --verify-tag --title vX.Y.Z --notes-file notes.md
+   ```
+
+`gh release list` should then show one release per tag. Uploading the package
+to PyPI is a separate step done by hand; no workflow does it.
+
 ## Scientific changes
 
 Anything that changes a number (a threshold, a default policy, a prior) needs
