@@ -1,0 +1,111 @@
+"""Failures that name their cause (wildphylo#15, "Validator robustness").
+
+Four checks: a missing IQ-TREE binary, a null `hosts.wild_groups`, a missing
+`locus.name`, and a config with no `beast.seeds` and no `beast.n_chains`.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+from wildphylo import config as cfgmod
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _cfg(name: str = "cdv.yaml") -> dict:
+    return yaml.safe_load((ROOT / "tests/fixtures/configs" / name).read_text())
+
+
+# --- 1. no IQ-TREE binary --------------------------------------------------
+
+
+def test_find_iqtree_with_nothing_on_path_names_the_names_and_the_config_key(monkeypatch):
+    from wildphylo.stages.tree import _find_iqtree
+
+    monkeypatch.setenv("PATH", "")
+    with pytest.raises(RuntimeError) as exc:
+        _find_iqtree(None)
+    msg = str(exc.value)
+    for name in ("iqtree3", "iqtree2", "iqtree", "tree.binary"):
+        assert name in msg, msg
+
+
+def test_find_iqtree_returns_the_configured_binary_without_looking_at_path(monkeypatch):
+    from wildphylo.stages.tree import _find_iqtree
+
+    monkeypatch.setenv("PATH", "")
+    assert _find_iqtree("/opt/iqtree/bin/iqtree-custom") == "/opt/iqtree/bin/iqtree-custom"
+
+
+def test_find_iqtree_prefers_the_newest_name_on_path(monkeypatch, tmp_path):
+    from wildphylo.stages.tree import _find_iqtree
+
+    for name in ("iqtree2", "iqtree"):
+        exe = tmp_path / name
+        exe.write_text("#!/bin/sh\n")
+        exe.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert _find_iqtree(None) == "iqtree2"
+
+
+# --- 2. hosts.wild_groups: null --------------------------------------------
+
+
+def test_null_wild_groups_is_an_error():
+    cfg = _cfg()
+    cfg["hosts"]["wild_groups"] = None
+    errors, _ = cfgmod.validate(cfg)
+    assert "hosts.wild_groups is null; give it a list or remove the key" in errors, errors
+
+
+def test_empty_wild_groups_stays_a_warning():
+    cfg = _cfg()
+    cfg["hosts"]["wild_groups"] = []
+    errors, warnings = cfgmod.validate(cfg)
+    assert not any("wild_groups" in e for e in errors), errors
+    assert any("hosts.wild_groups is empty" in w for w in warnings), warnings
+
+
+# --- 3. locus.name ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("bad", ["missing", "", None, 7, ["N"]])
+def test_single_locus_name_must_be_a_non_empty_string(bad):
+    cfg = _cfg()
+    if bad == "missing":
+        del cfg["locus"]["name"]
+    else:
+        cfg["locus"]["name"] = bad
+    errors, _ = cfgmod.validate(cfg)
+    assert any("locus.name must be a non-empty string" in e for e in errors), errors
+
+
+def test_single_locus_with_a_name_has_no_name_error():
+    errors, _ = cfgmod.validate(_cfg())
+    assert not any("locus.name" in e for e in errors), errors
+
+
+@pytest.mark.parametrize("bad", ["missing", "", None, 7])
+def test_loci_entry_name_must_be_a_non_empty_string(bad):
+    cfg = yaml.safe_load((ROOT / "config/pathogen/btv.yaml").read_text())
+    if bad == "missing":
+        del cfg["loci"][0]["name"]
+    else:
+        cfg["loci"][0]["name"] = bad
+    errors, _ = cfgmod.validate(cfg)
+    assert any("loci[0].name must be a non-empty string" in e for e in errors), errors
+
+
+# --- regression pin: neither beast.seeds nor beast.n_chains ----------------
+
+
+def test_config_with_neither_seeds_nor_n_chains_fails_validation():
+    cfg = _cfg()
+    cfg["beast"].pop("seeds", None)
+    cfg["beast"].pop("n_chains", None)
+    errors, _ = cfgmod.validate(cfg)
+    assert any("beast.seeds has 0 entries but n_chains is" in e for e in errors), errors

@@ -52,6 +52,19 @@ changed number are in `docs/DECISIONS.md`.
   an error naming the key. It raised a TypeError or AttributeError, or for
   `virus`, `segments` and `references` accepted the null silently
   (home#517, wildphylo#15, "Validator robustness").
+* `hosts.wild_groups: null` is a validation error ("hosts.wild_groups is null;
+  give it a list or remove the key"), as a null top-level section is. It was
+  reported as the warning "hosts.wild_groups is empty". An empty list still
+  warns (wildphylo#15, "Validator robustness").
+* `wildphylo config validate` reports a missing, empty or non-string
+  `locus.name` (single `locus`) or `loci[i].name` as an error. A missing
+  `locus.name` was a KeyError when the Snakefile was parsed, and an unnamed
+  `loci` entry passed validation (wildphylo#15, "Validator robustness").
+* The `ml_tree` rule stops with a message naming `iqtree3`, `iqtree2`, `iqtree`
+  and the config key `tree.binary` when `tree.binary` is not set and none of
+  the three is on PATH. It used to run `iqtree2` and fail with "command not
+  found". A dry run still works with no IQ-TREE installed
+  (wildphylo#15, "Validator robustness").
 * The `mcc_tree` rule passes `logcombiner -burnin` the exact percentage of
   `beast.burnin_fraction` (0.29 gives 29, not 28; it was `int(f * 100)`). A
   fraction that is not a whole percent, such as 0.125, is now a validation error.

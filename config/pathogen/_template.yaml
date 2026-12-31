@@ -63,7 +63,7 @@ dates:
 # --- segments (segmented pathogens only; delete for a single-locus taxon) ---
 # segments:
 #   congruence_gate: true
-#   collapse_support: 70
+#   collapse_support: 70   # a negative value switches collapsing off
 #   # The field tying one isolate's segments together. Each segment has its own
 #   # accession in GenBank, so labelling by accession leaves no taxon shared
 #   # between segment trees and congruence cannot be assessed at all.

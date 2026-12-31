@@ -105,24 +105,18 @@ AUSPICE_LOG = L.log(f"09_auspice_{_L}")
 
 # IQ-TREE ships under three names depending on version and channel: `iqtree`
 # (v1 and some v2 builds), `iqtree2`, and `iqtree3` since 2025. Hardcoding one
-# fails at runtime with "command not found" — invisible until the rule actually
-# runs, which on a large alignment can be hours in. Resolve it once, here, and
-# let config override.
+# fails at runtime with "command not found", invisible until the rule actually
+# runs, which on a large alignment can be hours in. `tree.binary` in the config
+# overrides the search. The `ml_tree` rule resolves the command when it runs
+# (`wildphylo.stages.tree._find_iqtree`), which stops with a message naming the
+# three names and `tree.binary` when none is found. Resolving at run time, not
+# here, keeps a dry run working on a machine with no IQ-TREE. IQTREE below is
+# only the label the provenance record files the tool's version under.
 import shutil as _shutil
 
-def _resolve_iqtree() -> str:
-    named = (config.get("tree") or {}).get("binary")
-    if named:
-        return named
-    for candidate in ("iqtree3", "iqtree2", "iqtree"):
-        if _shutil.which(candidate):
-            return candidate
-    # Nothing found. Return the modern default so the DAG still builds (a dry
-    # run must work without the tools installed); the rule will fail clearly
-    # if it is ever executed.
-    return "iqtree2"
-
-IQTREE = _resolve_iqtree()
+IQTREE = (config.get("tree") or {}).get("binary") or next(
+    (n for n in ("iqtree3", "iqtree2", "iqtree") if _shutil.which(n)), "iqtree"
+)
 
 SEGMENTED = (config.get("virus") or {}).get("segmented", False)
 CONGRUENCE = (SEGMENTED and len(LOCI) > 1
@@ -306,14 +300,21 @@ rule ml_tree:
         seed = config["tree"].get("seed", cfgmod.DEFAULT_TREE_SEED),
         extra = config["tree"].get("extra_args", ""),
         pre = str(L.ml_tree_prefix("{locus}")),
-        iqtree = IQTREE,
     threads: 8
     log: L.log("03_tree_{locus}")
-    shell:
-        "{params.iqtree} -s {input.aln} -m {params.model} {params.ufboot}"
-        " {params.alrt} {params.fast} {params.extra} -seed {params.seed}"
-        " -T {threads} --prefix {params.pre}"
-        " -redo 2>&1 | tee {log}"
+    run:
+        from wildphylo.stages.tree import _find_iqtree
+
+        try:
+            iqtree = _find_iqtree((config.get("tree") or {}).get("binary"))
+        except RuntimeError as e:
+            raise WorkflowError(str(e))
+        shell(
+            "{iqtree} -s {input.aln} -m {params.model} {params.ufboot}"
+            " {params.alrt} {params.fast} {params.extra} -seed {params.seed}"
+            " -T {threads} --prefix {params.pre}"
+            " -redo 2>&1 | tee {log}"
+        )
 
 
 # --- 3. the gate ------------------------------------------------------------

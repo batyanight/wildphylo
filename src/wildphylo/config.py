@@ -210,6 +210,11 @@ def validate(cfg: dict[str, Any]) -> tuple[list[str], list[str]]:
             errors.append("loci must be a non-empty list")
             return errors, warnings
         names = [entry.get("name") for entry in loci]
+        errors.extend(
+            f"loci[{i}].name must be a non-empty string, got {name!r}"
+            for i, name in enumerate(names)
+            if not isinstance(name, str) or not name
+        )
         if len(set(names)) != len(names):
             errors.append(f"duplicate locus names in loci: {names}")
         analysed = [entry for entry in loci if entry.get("analyse")]
@@ -302,6 +307,9 @@ def validate(cfg: dict[str, Any]) -> tuple[list[str], list[str]]:
 
     # --- locus (unsegmented) ---
     loc = cfg["locus"]
+    loc_name = loc.get("name")
+    if not isinstance(loc_name, str) or not loc_name:
+        errors.append(f"locus.name must be a non-empty string, got {loc_name!r}")
     if not loc.get("aliases"):
         errors.append(
             "locus.aliases must list at least one name; GenBank "
@@ -368,6 +376,8 @@ def _finish(
             "refuse this config. Declare it, as an empty list if this pathogen "
             "has no wild host groups"
         )
+    elif h["wild_groups"] is None:
+        errors.append("hosts.wild_groups is null; give it a list or remove the key")
     elif not h["wild_groups"]:
         warnings.append(
             "hosts.wild_groups is empty, so no host group counts as wildlife and "

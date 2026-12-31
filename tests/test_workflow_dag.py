@@ -50,3 +50,15 @@ def test_dag_resolves(repo_root: Path, config_name: str, target: str) -> None:
     assert "WildcardError" not in out, out[-2000:]
     assert "NameError" not in out, out[-2000:]
     assert r.returncode == 0, out[-2000:]
+
+
+@pytest.mark.slow
+def test_dry_run_builds_the_dag_with_no_iqtree_on_path(
+    repo_root: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The missing-binary error comes when ml_tree runs, not when the Snakefile is parsed."""
+    monkeypatch.setenv("PATH", str(tmp_path))  # an empty directory: no IQ-TREE name resolves
+    r = _dry_run(repo_root, "cdv-smoke.yaml", "all")
+    out = r.stdout + r.stderr
+    assert r.returncode == 0, out[-2000:]
+    assert "tree.binary" not in out, out[-2000:]

@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import shutil
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -29,6 +30,27 @@ log = logging.getLogger(__name__)
 def _say(text: str = "") -> None:
     """Write one line of the step's report to stdout."""
     print(text, file=sys.stdout)  # noqa: T201 -- the report is the output
+
+
+_IQTREE_NAMES = ("iqtree3", "iqtree2", "iqtree")
+
+
+def _find_iqtree(configured: str | None) -> str:
+    """The IQ-TREE command for the ``ml_tree`` rule: ``tree.binary`` or the newest name on PATH.
+
+    Raises RuntimeError naming the names tried and the config key when neither
+    is available. The rule calls this when it runs, so a dry run on a machine
+    with no IQ-TREE still builds the DAG.
+    """
+    if configured:
+        return configured
+    for candidate in _IQTREE_NAMES:
+        if shutil.which(candidate):
+            return candidate
+    raise RuntimeError(
+        f"IQ-TREE not found: looked for {', '.join(_IQTREE_NAMES)} on PATH. "
+        "Install one of them, or set tree.binary in the config to the command to run"
+    )
 
 
 def tip_date(name: str) -> float | None:

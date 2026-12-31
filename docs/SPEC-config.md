@@ -33,7 +33,7 @@ Layer 3, required by the Snakefile and not by `validate()`. A config missing any
 | Key | Snakefile line | Failure |
 |---|---|---|
 | `nextstrain.build_name` | 90, 184 | KeyError at parse |
-| `locus.name` (single `locus` config) | 87 | KeyError at parse. `validate()` does not check `locus.name` for a single `locus`; it checks uniqueness only across `loci` (config.py:164). |
+| `locus.name` (single `locus` config) | 87 | KeyError at parse if `validate()` is skipped. `validate()` now reports a missing, empty or non-string `locus.name`, and the same for each `loci[i].name`, as an error (wildphylo#15). |
 | `alignment.mafft_args` | 289 | KeyError at parse if `alignment` is absent, or present with other keys but not this one. TypeError only if `alignment:` is null or empty (`None` is not subscriptable). |
 | `tree.model` | 312 | KeyError at parse |
 | `subsample.target_tips`, `subsample.seed`, `subsample.year_bin` | 403-405 | KeyError at parse |
@@ -148,7 +148,7 @@ Read only when `loci` is set. In validate() the checks run only when `virus.segm
 | Key | Type | Required | Default when absent | Accepted | Read by |
 |---|---|---|---|---|---|
 | `hosts.table` | path | V | none | a file `load_host_table` parses | config.py:310-322; curate.py:361; Snakefile:245 |
-| `hosts.wild_groups` | list of host groups | no | the CDV carnivore set (see below) | groups the table produces; others warn. `wild_groups: null` crashes validate() with a TypeError (the loop at config.py:328 iterates `None`). Write `[]` or omit the key. | beast.py:129-141, :419-425 |
+| `hosts.wild_groups` | list of host groups | no | the CDV carnivore set (see below) | groups the table produces; others warn. `wild_groups: null` is a validation error ("hosts.wild_groups is null; give it a list or remove the key"); an empty list is a warning. Write `[]` or omit the key. | beast.py:129-141, :419-425 |
 | `hosts.reservoir_candidates` | list of host groups | no | not read | validated only (config.py:331-335) | Defect list A |
 | `hosts.min_group_size` | int | no | 5 | any | preflight.py:194, inside `check_trait_states`, which no pipeline code calls (see below). Dead in a build. |
 | `hosts.dta_states` | mapping group to state | no | each host group is its own state | keys the table does not produce warn. A host group absent from the map is pooled into `hosts.dta_other` when that names a state; when it is null `beast xml` refuses (beast.py:1010-1027), and `gates trait-signal` prunes those tips. | config.py:340-345, :400; beast.py:1009; auspice.py:365; gates.py:964. preflight.py:161 is in the uncalled `check_trait_states`. |
@@ -205,7 +205,7 @@ Defect: the template sets `max_gap_fraction: 0.60` (template line 103); the code
 | `tree.fast` | bool | no | false | bool only | config.py:145-147; Snakefile:322 |
 | `tree.seed` | int | no | 20260819 | int >= 0 | config.py:35, :151-153; Snakefile:323 |
 | `tree.extra_args` | string | no | empty | any | Snakefile:324. Absent from the template. |
-| `tree.binary` | string | no | first found of `iqtree3`, `iqtree2`, `iqtree` on PATH; if none is found, `iqtree2` (Snakefile:119) | any | Snakefile:107-119. Absent from the template. |
+| `tree.binary` | string | no | first found of `iqtree3`, `iqtree2`, `iqtree` on PATH; if none is found the `ml_tree` rule stops when it runs, with a message naming the three names and `tree.binary` (a dry run still works) | any | Snakefile:107-119. Absent from the template. |
 | `tree.method`, `tree.threads` | | | not read | Defect list A. The Snakefile hardcodes `threads: 8` (Snakefile:327). The `drt_run` rule uses `threads: 2` and BEAST seed `1{rep}` (Snakefile:540-543). |
 
 ### temporal_signal
@@ -434,7 +434,7 @@ Mechanics. `validate()` returns `(errors, warnings)`, both lists of strings (con
 11. `temporal_signal.on_fail: null`. Passes validation and lets a failing locus go on to BEAST with no warning (Snakefile:169-171). A gate bypass.
 12. `hosts.vector_policy`, `references.assign_from` and `imprecise_date_policy: exclude`. Validated, then ignored.
 13. A `burnin_fraction` that is not a whole percent (0.29 gives 28 in `mcc_tree`, Snakefile:520).
-14. Null sections. `hosts.wild_groups: null` and `temporal_signal: null` crash validate() instead of reporting an error. A 3-element `coordinate_reference.cds` is silently ignored (config.py:276). `dates.max_year: 0` is unset to validate() (config.py:128 uses `or`) but 0 to curate (curate.py:375, dates.py:108 tests `is None`).
+14. Null sections. `hosts.wild_groups: null` and `temporal_signal: null` were crashes in validate(); both are now reported as errors. A 3-element `coordinate_reference.cds` is silently ignored (config.py:276). `dates.max_year: 0` is unset to validate() (config.py:128 uses `or`) but 0 to curate (curate.py:375, dates.py:108 tests `is None`).
 
 ## Worked minimal config
 
