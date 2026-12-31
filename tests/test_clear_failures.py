@@ -215,4 +215,11 @@ def test_removed_keys_are_ignored_without_a_message():
     with_keys["hosts"]["reservoir_candidates"] = ["no_such_group"]
     with_keys["references"]["assign_from"] = "no_such_locus"
     with_keys["tree"]["threads"] = "AUTO"
+    with_keys["virus"]["reassortment_expected"] = True
     assert cfgmod.validate(with_keys) == cfgmod.validate(base)
+
+
+def test_the_shipped_configs_no_longer_set_virus_reassortment_expected():
+    for path in (ROOT / "config/pathogen").glob("*.yaml"):
+        cfg = yaml.safe_load(path.read_text())
+        assert "reassortment_expected" not in (cfg.get("virus") or {}), path.name

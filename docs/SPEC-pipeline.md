@@ -259,12 +259,12 @@ These are statements that `README.md`, `CONTRIBUTING.md`, `GLOSSARY.md`, `CLAUDE
 - `CONTRIBUTING.md` ("The exit code is the verdict"), `cli.py`'s module comment, `GLOSSARY.md` and `docs/PLAN-stages.md` ("exits non-zero on a fail verdict unless `--allow-fail`"): false for temporal, congruence, trait-signal and DRT by default, and for compare except on regression. Only `gates.py`'s own docstring is accurate for temporal, trait-signal and DRT.
 - `GLOSSARY.md` ("verdict: pass, warn or fail"): no gate emits `warn`.
 - `GLOSSARY.md`, `CLAUDE.md`, `docs/PLAN-stages.md` (per-step `checks.json`): the file does not exist and the schema is not shared across steps.
-- `README.md` (congruence gate "refuses concatenation" and lets reassortants "be excluded from the trait analysis"; `GLOSSARY.md` repeats the second): nothing in `src/` reads `segments.concatenate` beyond validating it, `segments.exclude_reassortants_from_dta` has no reader, and `congruence.json` and `reassortant_candidates.tsv` are read downstream only for the Auspice description. `config/pathogen/btv.yaml` calls the gate a "HARD GATE". DR-007 describes behaviour that has no implementation.
+- `README.md` (congruence gate "refuses concatenation" and lets reassortants "be excluded from the trait analysis"; `GLOSSARY.md` repeats the second): nothing in `src/` reads `segments.concatenate` beyond validating it, `segments.exclude_reassortants_from_dta` has no reader, and `congruence.json` and `reassortant_candidates.tsv` are read downstream only for the Auspice description. `config/pathogen/btv.yaml` called the gate a "HARD GATE" until that comment was removed on 2026-12-30. DR-007 describes behaviour that has no implementation.
 - `README.md` diagram: places congruence before `subsample` and draws every gate as a stop. The DAG runs congruence in parallel and nothing depends on it.
 - `README.md` lists six gates and omits DRT; omits the 200 ESS and 0.5 OVL thresholds, that pooled ESS is a sum, and that trait-signal pass needs both AI and PS.
 - `README.md` (comparison gate before publish): rule `publish` does not publish, and the README does not say a manual `publish dataset` follows.
 - The temporal-gate and convergence-gate failure asymmetry (section 3.4) is not documented anywhere outside code comments.
-- `config/pathogen/btv.yaml` sets `temporal_signal.max_concentration` and `on_weak`. No code reads either.
+- `config/pathogen/btv.yaml` set `temporal_signal.max_concentration` and `on_weak`. No code read either; both were removed 2026-12-15 (DR-016).
 - `CLAUDE.md` calls `checks.json` part of the tracked audit trail and `.gitignore` re-includes it, although no step writes it. `.gitignore` re-includes `build_comparison.md` and not `build_comparison.json`, which `publish dataset` consumes.
 
 ### 7.2 Dead and inert config keys

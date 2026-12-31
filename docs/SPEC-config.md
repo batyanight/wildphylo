@@ -64,7 +64,7 @@ Column meaning. Required: "V" validate() enforces it, "S" the Snakefile indexes 
 | Key | Type | Default | Effect |
 |---|---|---|---|
 | `virus.segmented` | bool | false | Turns on the segment checks in validate() (config.py:176-207), the congruence gate (Snakefile:123-125) and the isolate key. Only meaningful with `loci`. |
-| `virus.reassortment_expected` | | | removed 2026-12-30 (DR-016, home#586) | Read by no code since the concatenate check was dropped (home#372, 2026-12-16). A config that still sets it is ignored without a message. |
+| `virus.reassortment_expected` | | | Removed 2026-12-30 (DR-016, home#586). Read by no code since the concatenate check was dropped (home#372, 2026-12-16). A config that still sets it is ignored without a message. |
 | `virus.expected_rate_range` | `[lo, hi]` | none | Read at preflight.py:247 and applied at :269, only when `beast.clock_rate_prior` is non-null (a null prior returns early at :258). A prior outside the range is a warning, not an error. |
 
 ### fetch

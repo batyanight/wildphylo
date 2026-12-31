@@ -23,8 +23,7 @@ virus:
   n_segments: 10
   # Note on the biology, not a setting: BTV's ten segments reassort, and
   # reassortment is the dominant mode of generating diversity, not an edge
-  # case. No key declares it. The congruence gate alone decides whether
-  # segments are joined (DR-016).
+  # case. No key declares it.
   recombination_expected: true
   # Published dsRNA rates: 0.5–7e-4 subs/site/yr across segments
   # (Carpi et al. 2010; Kundlacz et al. 2019). Sanity-check bound only.
