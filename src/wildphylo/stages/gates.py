@@ -370,6 +370,11 @@ def add_arguments_congruence(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out-tsv", help="Reassortant candidates, one per row.")
 
 
+def _rf_cell(value: float | None) -> str:
+    """An RF value for the report, or "not compared" when no pair had a split left."""
+    return "not compared" if value is None else f"{value:.4f}"
+
+
 @step("gates", "congruence", "Compare per-segment tree topologies before concatenating")
 def congruence(args: argparse.Namespace) -> int:
     """Compare segment topologies before treating them as one history.
@@ -449,8 +454,8 @@ def congruence(args: argparse.Namespace) -> int:
         "|---|---|",
         f"| Segments | {', '.join(res.segments)} |",
         f"| Taxa present in every segment | {res.n_shared_taxa} |",
-        f"| Mean normalised RF | {res.mean_rf:.4f} |",
-        f"| Max normalised RF | {res.max_rf:.4f} |",
+        f"| Mean normalised RF | {_rf_cell(res.mean_rf)} |",
+        f"| Max normalised RF | {_rf_cell(res.max_rf)} |",
         f"| Reassortant candidates | {len(res.reassortant_candidates)} |",
         "",
     ]

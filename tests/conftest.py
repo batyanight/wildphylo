@@ -30,6 +30,30 @@ def pytest_sessionstart() -> None:
         )
 
 
+# Twelve-taxon topologies shared by the segment tests (same strings as in
+# tests/test_segments.py): identical, one tip moved, and fully relabelled.
+_TOPOLOGIES = {
+    "congruent": (
+        "((((A:1,B:1):1,(C:1,D:1):1):1,(E:1,F:1):1):2,"
+        "(((G:1,H:1):1,(I:1,J:1):1):1,(K:1,L:1):1):2);"
+    ),
+    "one_moved": (
+        "((((A:1,B:1):1,(C:1,L:1):1):1,(E:1,F:1):1):2,"
+        "(((G:1,H:1):1,(I:1,J:1):1):1,(K:1,D:1):1):2);"
+    ),
+    "swapped": (
+        "((((A:1,G:1):1,(C:1,I:1):1):1,(E:1,K:1):1):2,"
+        "(((B:1,H:1):1,(D:1,J:1):1):1,(F:1,L:1):1):2);"
+    ),
+}
+
+
+@pytest.fixture(scope="session")
+def topologies() -> dict[str, str]:
+    """Newick strings: congruent, one_moved, swapped."""
+    return dict(_TOPOLOGIES)
+
+
 @pytest.fixture(scope="session")
 def repo_root() -> Path:
     return ROOT
