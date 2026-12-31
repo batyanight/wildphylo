@@ -58,12 +58,12 @@ dates:
   # dragging the whole calibration.
   min_year: 1950
   max_year: null
-  imprecise_date_policy: interval   # midpoint | interval | exclude
+  imprecise_date_policy: interval   # midpoint | interval (exclude is refused: nothing implements it, DR-022)
 
 # --- segments (segmented pathogens only; delete for a single-locus taxon) ---
 # segments:
 #   congruence_gate: true
-#   collapse_support: 70
+#   collapse_support: 70   # a negative value switches collapsing off
 #   # The field tying one isolate's segments together. Each segment has its own
 #   # accession in GenBank, so labelling by accession leaves no taxon shared
 #   # between segment trees and congruence cannot be assessed at all.
@@ -84,7 +84,6 @@ hosts:
   # makes the wild-first prioritisation a no-op. `beast subsample` refuses a
   # config that omits the key.
   wild_groups: []
-  reservoir_candidates: []
   min_group_size: 5
 
 exclude:
@@ -113,7 +112,6 @@ tree:
   model: MFP
   ufboot: 1000
   alrt: 1000
-  threads: AUTO
   # true passes IQ-TREE's -fast (a quick, less thorough tree search). For smoke
   # builds that only need to prove the chain runs; leave false for any tree that
   # feeds a result.

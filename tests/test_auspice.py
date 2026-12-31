@@ -710,3 +710,99 @@ def test_the_default_acknowledgement_is_still_in_the_readme():
 
     readme = norm((ROOT / "README.md").read_text())
     assert norm(DEFAULT_ACK) in readme
+
+
+# --- the configured coordinate reference (wildphylo#15, home#582) -----------
+
+
+def _config_with_accession(tmp_path, accession):
+    cfg = yaml.safe_load(CONFIG.read_text())
+    cfg["locus"]["coordinate_reference"]["accession"] = accession
+    path = tmp_path / "cfg.yaml"
+    path.write_text(yaml.safe_dump(cfg))
+    return path
+
+
+def _entropy_by_config(tmp_path, config, *extra):
+    layout = _layout(tmp_path)
+    dataset = layout.auspice_dataset("cdv-phylodynamics")
+    _stage(dataset, json.dumps(_dataset()))
+    _stage(layout.subsample("H"), ALIGNMENT)
+    return cli.main(
+        [
+            "auspice",
+            "entropy",
+            "--config",
+            str(config),
+            "--build-dir",
+            str(tmp_path / "build"),
+            "--locus",
+            "H",
+            *extra,
+        ]
+    )
+
+
+def test_pick_reference_uses_the_configured_accession_when_it_is_in_the_alignment():
+    seqs = {"a|wild|2001.5": "AC-GT", "b|wild|2002.5": "ACCGT"}
+    # b is the least gapped; the configured accession a.1 (with a version) wins.
+    name, seq = auspice.pick_coordinate_reference(seqs, None, False, accession="a.1")
+    assert (name, seq) == ("a|wild|2001.5", "AC-GT")
+
+
+def test_pick_reference_falls_back_and_names_the_accession_when_it_is_absent(caplog):
+    seqs = {"a": "AC-GT", "b": "ACCGT"}
+    with caplog.at_level("WARNING"):
+        name, _ = auspice.pick_coordinate_reference(seqs, None, False, accession="ZZ999999")
+    assert name == "b"
+    assert "ZZ999999" in caplog.text
+
+
+def test_pick_reference_explicit_name_beats_the_configured_accession():
+    seqs = {"a": "AC-GT", "b": "ACCGT"}
+    name, _ = auspice.pick_coordinate_reference(seqs, "b", False, accession="a")
+    assert name == "b"
+
+
+def test_entropy_takes_the_configured_accession_as_the_reference(tmp_path, caplog):
+    cfg = _config_with_accession(tmp_path, "a")
+    with caplog.at_level("INFO"):
+        assert _entropy_by_config(tmp_path, cfg) == 0
+    assert "reference: a " in caplog.text
+
+
+def test_entropy_command_line_reference_beats_the_config(tmp_path, caplog):
+    cfg = _config_with_accession(tmp_path, "b")
+    with caplog.at_level("INFO"):
+        assert _entropy_by_config(tmp_path, cfg, "--reference", "a") == 0
+    assert "reference: a " in caplog.text
+
+
+def test_pick_reference_exact_version_wins_over_another_version_of_the_accession():
+    seqs = {"AB123456.1": "ACGT", "AB123456.2": "AC-T"}  # .1 is first and least gapped
+    name, _ = auspice.pick_coordinate_reference(seqs, None, False, accession="AB123456.2")
+    assert name == "AB123456.2"
+
+
+def test_pick_reference_versionless_match_counts_only_when_one_sequence_has_it():
+    seqs = {"AB123456.2": "AC-T", "CD000001.1": "ACGT"}
+    name, _ = auspice.pick_coordinate_reference(seqs, None, False, accession="AB123456")
+    assert name == "AB123456.2"
+
+
+def test_pick_reference_ambiguous_accession_falls_back_and_names_the_candidates(caplog):
+    seqs = {"AB123456.1": "AC-T", "AB123456.2": "ACGT"}
+    with caplog.at_level("WARNING"):
+        name, _ = auspice.pick_coordinate_reference(seqs, None, False, accession="AB123456")
+    assert name == "AB123456.2"  # the least-gapped sequence, not the first one
+    assert "AB123456" in caplog.text
+    assert "AB123456.1" in caplog.text
+    assert "AB123456.2" in caplog.text
+
+
+def test_entropy_stops_on_an_invalid_config_without_build_dir(tmp_path, entropy_inputs):
+    cfg = yaml.safe_load(CONFIG.read_text())
+    del cfg["fetch"]["taxid"]
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(yaml.safe_dump(cfg))
+    assert _entropy(entropy_inputs, "--config", str(bad)) != 0

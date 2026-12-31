@@ -9,6 +9,14 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Config
 
+* Two defaults now match the template. `fetch.min_length`, when left out, is
+  300, not 200. `locus.min_usable_length`, when left out, is 300 on the
+  annotation-extraction path too, where it was 0, so a feature under 300 nt
+  is now tagged `_too_short` there as it already was on the other two paths.
+  Every shipped config sets both keys, so no shipped build moves. A config in a
+  pathogen repo that leaves either key out gets the new default and should be
+  looked at again (wildphylo#15, "Checks that cannot fire" and "Numeric and
+  template drift"; DR-023).
 * New optional key `nextstrain.acknowledgement` (a string). Every Auspice
   dataset description now ends with an acknowledgement, after the gate
   verdicts. Left out or blank, it is the README's text under "Acknowledgement of
@@ -19,8 +27,38 @@ changed number are in `docs/DECISIONS.md`.
 * `hosts.wild_groups` has no built-in default. A config that subsamples by host
   group must list its own groups (#16).
 
+* `hosts.reservoir_candidates`, `references.assign_from` and `tree.threads` are
+  removed from the template, the shipped configs and the test fixtures, and
+  `validate()` no longer checks the first two. Nothing read any of them (the
+  Snakefile's thread counts are fixed numbers). A config that still sets one is
+  now ignored without a message. A group listed in `reservoir_candidates` that
+  the host table never produced used to warn, and an `assign_from` that named
+  no locus used to be an error; neither is reported now (wildphylo#15,
+  "Checks that cannot fire" and "Numeric and template drift"; DR-016).
+
 ### Behaviour
 
+* `dates.imprecise_date_policy: exclude`, and the same value in
+  `loci[].imprecise_date_policy`, is a validation error. Nothing excluded any
+  tip, so a config that set it ran as `midpoint`. The message says nothing
+  implements it yet and names the two values that work, `midpoint` and
+  `interval`. The unknown-value message now lists those two (wildphylo#15,
+  "Checks that cannot fire"; DR-022).
+* `wildphylo auspice entropy` uses `locus.coordinate_reference.accession` (or
+  the `loci` entry named by `--locus`) as the coordinate reference when a
+  sequence with that accession, with or without its version, is in the
+  alignment. It used to ignore the key and pick the least-gapped sequence. When
+  the accession is configured but not in the alignment it logs a warning naming
+  it and uses the least-gapped sequence. `--reference` still wins and
+  `--auto-reference` ignores the key. An exact match, version included, wins; a
+  match without the version counts only when one sequence has that accession,
+  and with several the step logs the accession and the candidates and uses the
+  least-gapped sequence. The config is read from `--config`, which the step
+  already has. Like `auspice dataset`, `auspice entropy` now validates that
+  config even without `--build-dir`, and stops with a non-zero exit when it is
+  invalid; it used to ignore `--config` there. The warning for an unset
+  accession now says what happens instead of mentioning alignment columns (wildphylo#15, "Checks that
+  cannot fire"; home#582).
 * A segment pair with no split left after `segments.collapse_support` is now
   not compared: it has no entry in `pairwise_rf`, a note names the pair and the
   threshold, and with two segments the verdict is `unknown` (concatenation off).
@@ -68,6 +106,19 @@ changed number are in `docs/DECISIONS.md`.
   an error naming the key. It raised a TypeError or AttributeError, or for
   `virus`, `segments` and `references` accepted the null silently
   (home#517, wildphylo#15, "Validator robustness").
+* `hosts.wild_groups: null` is a validation error ("hosts.wild_groups is null;
+  give it a list or remove the key"), as a null top-level section is. It was
+  reported as the warning "hosts.wild_groups is empty". An empty list still
+  warns (wildphylo#15, "Validator robustness").
+* `wildphylo config validate` reports a missing, empty or non-string
+  `locus.name` (single `locus`) or `loci[i].name` as an error. A missing
+  `locus.name` was a KeyError when the Snakefile was parsed, and an unnamed
+  `loci` entry passed validation (wildphylo#15, "Validator robustness").
+* The `ml_tree` rule stops with a message naming `iqtree3`, `iqtree2`, `iqtree`
+  and the config key `tree.binary` when `tree.binary` is not set and none of
+  the three is on PATH. It used to run `iqtree2` and fail with "command not
+  found". A dry run still works with no IQ-TREE installed
+  (wildphylo#15, "Numeric and template drift").
 * The `mcc_tree` rule passes `logcombiner -burnin` the exact percentage of
   `beast.burnin_fraction` (0.29 gives 29, not 28; it was `int(f * 100)`). A
   fraction that is not a whole percent, such as 0.125, is now a validation error.

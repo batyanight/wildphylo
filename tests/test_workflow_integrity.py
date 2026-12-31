@@ -147,7 +147,7 @@ def test_snakefile_does_not_hardcode_an_iqtree_binary(repo_root):
     text = (repo_root / SNAKEFILE).read_text()
     shell_lines = [ln for ln in text.splitlines() if ln.strip().startswith('"') and "iqtree" in ln]
     for ln in shell_lines:
-        assert "{params.iqtree}" in ln or "{IQTREE}" in ln, (
+        assert "{iqtree}" in ln or "{params.iqtree}" in ln or "{IQTREE}" in ln, (
             f"shell command hardcodes an IQ-TREE binary name: {ln.strip()}"
         )
 

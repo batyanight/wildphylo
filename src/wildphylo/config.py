@@ -128,6 +128,18 @@ def resolve_path(cfg: dict[str, Any], value: str | Path) -> Path:
     return p
 
 
+def _date_policy_error(key: str, policy: Any) -> str | None:
+    """The error for an imprecise-date policy the pipeline cannot honour, or None (DR-022)."""
+    if policy == "exclude":
+        return (
+            f"{key} is 'exclude', but nothing implements it yet: no tip is excluded and "
+            "it would behave as midpoint. Use midpoint or interval"
+        )
+    if policy not in {"midpoint", "interval"}:
+        return f"{key} must be midpoint|interval, got {policy!r}"
+    return None
+
+
 def validate(cfg: dict[str, Any]) -> tuple[list[str], list[str]]:
     """Return (errors, warnings). Errors block the run; warnings do not."""
     errors: list[str] = []
@@ -191,10 +203,9 @@ def validate(cfg: dict[str, Any]) -> tuple[list[str], list[str]]:
     if isinstance(min_year, int) and min_year >= max_year:
         errors.append(f"dates.min_year ({min_year}) >= max_year ({max_year})")
     policy = d.get("imprecise_date_policy", "midpoint")
-    if policy not in {"midpoint", "interval", "exclude"}:
-        errors.append(
-            f"dates.imprecise_date_policy must be midpoint|interval|exclude, got {policy!r}"
-        )
+    policy_error = _date_policy_error("dates.imprecise_date_policy", policy)
+    if policy_error:
+        errors.append(policy_error)
 
     # --- tree ---
     fast = cfg["tree"].get("fast", False)
@@ -216,6 +227,11 @@ def validate(cfg: dict[str, Any]) -> tuple[list[str], list[str]]:
             errors.append("loci must be a non-empty list")
             return errors, warnings
         names = [entry.get("name") for entry in loci]
+        errors.extend(
+            f"loci[{i}].name must be a non-empty string, got {name!r}"
+            for i, name in enumerate(names)
+            if not isinstance(name, str) or not name
+        )
         if len(set(names)) != len(names):
             errors.append(f"duplicate locus names in loci: {names}")
         analysed = [entry for entry in loci if entry.get("analyse")]
@@ -269,18 +285,13 @@ def validate(cfg: dict[str, Any]) -> tuple[list[str], list[str]]:
                         f"loci[{entry.get('name')}] sets a clock prior with no clock_rate_source"
                     )
             pol = entry.get("imprecise_date_policy")
-            if pol and pol not in {"midpoint", "interval", "exclude"}:
-                errors.append(
-                    f"loci[{entry.get('name')}].imprecise_date_policy must be "
-                    f"midpoint|interval|exclude, got {pol!r}"
-                )
-
-        ref = cfg.get("references") or {}
-        af = ref.get("assign_from")
-        if af and af not in names:
-            errors.append(
-                f"references.assign_from is {af!r}, which is not a defined locus: {names}"
+            policy_error = (
+                _date_policy_error(f"loci[{entry.get('name')}].imprecise_date_policy", pol)
+                if pol
+                else None
             )
+            if policy_error:
+                errors.append(policy_error)
 
         vp = cfg.get("hosts", {}).get("vector_policy")
         if vp and vp not in {"exclude", "state", "annotate"}:
@@ -308,6 +319,9 @@ def validate(cfg: dict[str, Any]) -> tuple[list[str], list[str]]:
 
     # --- locus (unsegmented) ---
     loc = cfg["locus"]
+    loc_name = loc.get("name")
+    if not isinstance(loc_name, str) or not loc_name:
+        errors.append(f"locus.name must be a non-empty string, got {loc_name!r}")
     if not loc.get("aliases"):
         errors.append(
             "locus.aliases must list at least one name; GenBank "
@@ -335,9 +349,10 @@ def validate(cfg: dict[str, Any]) -> tuple[list[str], list[str]]:
             errors.append(f"locus.coordinate_reference.cds is not a pair of integers: {cds!r}")
     if not ref.get("accession"):
         warnings.append(
-            "locus.coordinate_reference.accession is unset. Annotation "
-            "positions will fall back to alignment columns, which shift every "
-            "time the dataset changes and silently invalidate saved coordinates"
+            "locus.coordinate_reference.accession is unset. `auspice entropy` "
+            "will use the least-gapped sequence of the alignment as the coordinate "
+            "reference, which can change when the dataset changes and silently "
+            "invalidate saved coordinates"
         )
 
     return _finish(cfg, errors, warnings)
@@ -374,6 +389,8 @@ def _finish(
             "refuse this config. Declare it, as an empty list if this pathogen "
             "has no wild host groups"
         )
+    elif h["wild_groups"] is None:
+        errors.append("hosts.wild_groups is null; give it a list or remove the key")
     elif not h["wild_groups"]:
         warnings.append(
             "hosts.wild_groups is empty, so no host group counts as wildlife and "
@@ -386,11 +403,6 @@ def _finish(
             f"hosts.wild_groups lists {g!r}, which no rule in the host "
             "table produces; it will never match anything"
             for g in h.get("wild_groups") or []
-            if g not in declared_groups
-        )
-        warnings.extend(
-            f"hosts.reservoir_candidates lists {g!r}, not produced by any host rule"
-            for g in h.get("reservoir_candidates", [])
             if g not in declared_groups
         )
         # A dta_states key the table never produces is a merge that can never

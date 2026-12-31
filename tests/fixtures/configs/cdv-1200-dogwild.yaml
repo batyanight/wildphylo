@@ -65,8 +65,6 @@ hosts:
   - ailurid
   - ursid
   - viverrid
-  reservoir_candidates:
-  - procyonid
   min_group_size: 5
   dta_states:
     wild_felid: wild
@@ -108,7 +106,6 @@ tree:
   model: GTR+F+I+G4
   ufboot: 1000
   alrt: 0
-  threads: AUTO
 temporal_signal:
   min_r_squared: 0.1
   min_span_years: 5.0

@@ -52,8 +52,6 @@ hosts:
   - ailurid
   - ursid
   - viverrid
-  reservoir_candidates:
-  - procyonid
   min_group_size: 5
   dta_states:
     procyonid: procyonid
@@ -92,7 +90,6 @@ tree:
   model: GTR+F+G4
   ufboot: 0
   alrt: 0
-  threads: AUTO
   fast: true
 temporal_signal:
   min_r_squared: 0.1

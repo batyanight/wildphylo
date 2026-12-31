@@ -33,7 +33,7 @@ Layer 3, required by the Snakefile and not by `validate()`. A config missing any
 | Key | Snakefile line | Failure |
 |---|---|---|
 | `nextstrain.build_name` | 90, 184 | KeyError at parse |
-| `locus.name` (single `locus` config) | 87 | KeyError at parse. `validate()` does not check `locus.name` for a single `locus`; it checks uniqueness only across `loci` (config.py:164). |
+| `locus.name` (single `locus` config) | 87 | KeyError at parse if `validate()` is skipped. `validate()` now reports a missing, empty or non-string `locus.name`, and the same for each `loci[i].name`, as an error (wildphylo#15). |
 | `alignment.mafft_args` | 289 | KeyError at parse if `alignment` is absent, or present with other keys but not this one. TypeError only if `alignment:` is null or empty (`None` is not subscriptable). |
 | `tree.model` | 312 | KeyError at parse |
 | `subsample.target_tips`, `subsample.seed`, `subsample.year_bin` | 403-405 | KeyError at parse |
@@ -73,12 +73,12 @@ Column meaning. Required: "V" validate() enforces it, "S" the Snakefile indexes 
 |---|---|---|---|---|---|
 | `fetch.taxid` | int | V | none | positive int | config.py:111; fetch.py:42 (`txid<N>[Organism:exp]`) |
 | `fetch.query_filter` | string | no | none | a boolean fragment. A value starting `AND `, `NOT ` or `OR ` is appended as is, anything else is joined with AND | fetch.py:43-48 |
-| `fetch.min_length` | int | no | 200 | any | fetch.py:40 |
+| `fetch.min_length` | int | no | 300 (was 200 before 2026-12-30, DR-023) | any | fetch.py:40 |
 | `fetch.max_length` | int | no | 50000 | any | fetch.py:41 |
 | `fetch.batch_size` | int | no | 200 | any | fetch.py:290 |
 | `fetch.max_records` | int | no | no cap | int >= 1, not bool | config.py:113-123. Always warns when set. |
 
-Defect: the template sets `min_length: 300` (template line 23); the code default is 200. A config that omits the key does not get what the template shows.
+The template sets `min_length: 300` and the code default is now 300 as well (DR-023, 2026-12-30). It was 200.
 
 `fetch.max_records` makes a capped fetch (GLOSSARY): a smoke dataset, never an analysis.
 
@@ -93,14 +93,14 @@ Keys of `locus`, and of each entry of `loci`:
 | `name` | string | S | none | unique across `loci` (config.py:164) | Snakefile:84-88; becomes the `{locus}` wildcard |
 | `aliases` | list of strings | V | none | at least one | config.py:254, :269; curate.py:115 |
 | `expected_length` | int | no | none | any | curate.py:127, :158, :482, :661; config.py:286 |
-| `min_usable_length` | int | no | 300 at curate.py:177 and :507, but 0 at :159 | any | curate.py:159, :177, :507 |
+| `min_usable_length` | int | no | 300 on all three paths (DR-023, 2026-12-30; the annotation-extraction path used 0) | any | curate.py:159, :177, :507 |
 | `length_tolerance` | float | no | 0.15 | any | curate.py:161 |
 | `annotation_overlength_tolerance` | float | no | 0.02 | any | curate.py:142 |
-| `coordinate_reference.accession` | string or null | no | null | any | validate() only (config.py:294-299). Warns when unset. Never used to choose the annotation reference (see "Defect list A", coordinate-reference note). |
+| `coordinate_reference.accession` | string or null | no | null | any | Warns when unset (config.py:294-299). `wildphylo auspice entropy` uses it as the coordinate reference when a sequence with that accession, with or without its version, is in the alignment; otherwise it logs a warning naming the accession and uses the least-gapped sequence. An explicit `--reference` wins; `--auto-reference` ignores it. With `loci`, the entry named by `--locus` is read (wildphylo#15, home#582). |
 | `coordinate_reference.cds` | `[start, end]` | no | null | two ints, span a multiple of 3 | validate() only (config.py:274-293). Error if the span is not a multiple of 3 or the pair is not integers. A list of any other length (for example three elements) is silently ignored (config.py:276, `len(cds) == 2`). |
 | `product`, `coordinate_reference.strain`, `coordinate_reference.lineage` | string | no | not read | Defect list A |
 
-Defect in the code: `min_usable_length` has two defaults. curate.py:177 and :507 use 300 and curate.py:159 uses 0. The three sites sit on distinct paths. curate.py:159 is the annotation-extraction branch, reached only inside `if expected:`; with the default 0 the `_too_short` tag can never fire. curate.py:177 is the description plus length-heuristic fallback. curate.py:507 is the post-extraction short-record flag, applied to every config. With several loci a record is excluded only when none of its loci is within bounds; otherwise the out-of-bounds sequence is dropped from that locus's FASTA alone. A config that omits the key therefore gets no too-short annotation tag but does get the 300-nt exclusion.
+Fixed 2026-12-30 (DR-023): `min_usable_length` had two defaults, 300 at curate.py:177 and :507 and 0 at curate.py:159, the annotation-extraction branch, where the `_too_short` tag could never fire. All three now use one private constant, 300. A pathogen-repo config that left the key out gets the new default on that path.
 
 Two more hardcoded length rules in curate.py. The `needs_review` flag `length_implausible` uses a fixed 1.15 times `expected_length` cap (curate.py:515), independent of `length_tolerance` and `annotation_overlength_tolerance`. It and the short-record flag (:507-517) apply to every config, with the multi-locus rule above.
 
@@ -112,7 +112,7 @@ Keys that `validate()` checks only on an entry of `loci`. The code also reads `s
 | `segment` | string | none | matched against the record's segment qualifier | curate.py:150 |
 | `clock_rate_prior` | float | falls back to `beast.clock_rate_prior` | in [1e-9, 1e-1] (checked on `loci` only) | config.py:211-224; beastxml.py:37-40 |
 | `clock_rate_source` | string | none | any | config.py:225; beastxml.py:40 |
-| `imprecise_date_policy` | string | falls back to `dates.imprecise_date_policy` | midpoint, interval, exclude. Only `interval` is acted on; see the dates section. | config.py:229-234; beast.py:1132 |
+| `imprecise_date_policy` | string | falls back to `dates.imprecise_date_policy` | midpoint, interval. `exclude` is an error (DR-022). Only `interval` is acted on; see the dates section. | config.py:229-234; beast.py:1132 |
 
 `whole_genome`. DR-013 (accepted) declares `locus.whole_genome: true`: `aliases` is then not required, extraction looks for no named feature, and records are filtered on nucleotide completeness against `coordinate_reference`. No such key is read anywhere in `src/wildphylo` or `tests` (grep). Today `locus.aliases` is required unconditionally (config.py:269), so a whole-genome config that follows DR-013 fails validation. The decision is recorded and the implementation is not. Until it is, a whole-genome build has to supply aliases it does not need, which is the misstatement DR-013 was written to avoid.
 
@@ -122,9 +122,9 @@ Keys that `validate()` checks only on an entry of `loci`. The code also reads `s
 |---|---|---|---|---|---|
 | `dates.min_year` | int | V | none | int, less than `max_year`; below 1800 warns | config.py:127-137; curate.py:374 |
 | `dates.max_year` | int or null | no | current year plus 1 | int | config.py:128; dates.py:108-109 (called from curate.py:375, 388) |
-| `dates.imprecise_date_policy` | string | no | `midpoint` | midpoint, interval, exclude | config.py:138-142; beast.py:1133; preflight.py:330 |
+| `dates.imprecise_date_policy` | string | no | `midpoint` | midpoint, interval; `exclude` is a validation error (DR-022) | config.py:138-142; beast.py:1133; preflight.py:330 |
 
-`exclude` is accepted by validate() (config.py:139, :230) but nothing excludes tips. Only `interval` changes behaviour (beastxml.py:200, beast.py:1233). Any other value, `exclude` included, behaves as `midpoint`. Under `interval`, `beast xml` exits 1 before writing any file when a tip would get a fixed date although it is not day-precise (DR-020): no or unreadable metadata, or a tip missing from it, or a tip that is not day-precision with blank or zero `date_uncertainty_years`. The date-randomisation replicates always use `date_policy="midpoint"` (beast.py:1080) whatever this key says, so when the real chain uses `interval` the date-randomisation test runs a different model.
+`exclude` is refused by validate(), at the top level and per locus, since 2026-12-30 (DR-022): nothing excludes tips, so it behaved as `midpoint`. The error names `midpoint` and `interval`. Only `interval` changes behaviour (beastxml.py:200, beast.py:1233). Under `interval`, `beast xml` exits 1 before writing any file when a tip would get a fixed date although it is not day-precise (DR-020): no or unreadable metadata, or a tip missing from it, or a tip that is not day-precision with blank or zero `date_uncertainty_years`. The date-randomisation replicates always use `date_policy="midpoint"` (beast.py:1080) whatever this key says, so when the real chain uses `interval` the date-randomisation test runs a different model.
 
 Defect: the template sets `imprecise_date_policy: interval` (template line 61); the code default is `midpoint`. Omitting the key changes how every tip date is treated.
 
@@ -148,8 +148,8 @@ Read only when `loci` is set. In validate() the checks run only when `virus.segm
 | Key | Type | Required | Default when absent | Accepted | Read by |
 |---|---|---|---|---|---|
 | `hosts.table` | path | V | none | a file `load_host_table` parses | config.py:310-322; curate.py:361; Snakefile:245 |
-| `hosts.wild_groups` | list of host groups | no | the CDV carnivore set (see below) | groups the table produces; others warn. `wild_groups: null` crashes validate() with a TypeError (the loop at config.py:328 iterates `None`). Write `[]` or omit the key. | beast.py:129-141, :419-425 |
-| `hosts.reservoir_candidates` | list of host groups | no | not read | validated only (config.py:331-335) | Defect list A |
+| `hosts.wild_groups` | list of host groups | no | the CDV carnivore set (see below) | groups the table produces; others warn. `wild_groups: null` is a validation error ("hosts.wild_groups is null; give it a list or remove the key"); an empty list is a warning. Write `[]` or omit the key. | beast.py:129-141, :419-425 |
+| `hosts.reservoir_candidates` | | | removed 2026-12-30 under DR-016 | Nothing read it. A config that still sets it is ignored without a message. | |
 | `hosts.min_group_size` | int | no | 5 | any | preflight.py:194, inside `check_trait_states`, which no pipeline code calls (see below). Dead in a build. |
 | `hosts.dta_states` | mapping group to state | no | each host group is its own state | keys the table does not produce warn. A host group absent from the map is pooled into `hosts.dta_other` when that names a state; when it is null `beast xml` refuses (beast.py:1010-1027), and `gates trait-signal` prunes those tips. | config.py:340-345, :400; beast.py:1009; auspice.py:365; gates.py:964. preflight.py:161 is in the uncalled `check_trait_states`. |
 | `hosts.dta_other` | string | no | unmapped host groups become `?` (ambiguous) | any. `beast xml` and `gates trait-signal` both pool unmapped host groups into it (beast.py:1010-1027, gates.py trait_signal). | config.py:403 (the validator's printed state count only); preflight.py:162 (uncalled) |
@@ -176,7 +176,7 @@ Defect, silent: `load_vaccine_patterns` returns an empty list when the path is u
 |---|---|---|---|---|
 | `references.include_as_anchors` | bool | false | any | curate.py:216 |
 | `references.table` | path or null | none | TSV of anchors | curate.py:220-226. Read only when `include_as_anchors` is true. A missing file with the flag on is a log warning, not a validate() error. |
-| `references.assign_from` | string | none | a locus name in `loci` | config.py:237-241, `loci` configs only. validate() only, no effect downstream. |
+| `references.assign_from` | | | removed 2026-12-30 under DR-016 | Nothing read it. A config that still sets it is ignored without a message. |
 | `references.expected_lineages` | list | not read | Defect list A |
 
 With `include_as_anchors: false`, `references.table` is never opened (curate.py:216 returns `{}`). Anchors are the lineage references admitted to the alignment and tree and excluded from the clock, the subsample and the trait analysis (curate.py:205-213).
@@ -205,8 +205,8 @@ Defect: the template sets `max_gap_fraction: 0.60` (template line 103); the code
 | `tree.fast` | bool | no | false | bool only | config.py:145-147; Snakefile:322 |
 | `tree.seed` | int | no | 20260819 | int >= 0 | config.py:35, :151-153; Snakefile:323 |
 | `tree.extra_args` | string | no | empty | any | Snakefile:324. Absent from the template. |
-| `tree.binary` | string | no | first found of `iqtree3`, `iqtree2`, `iqtree` on PATH; if none is found, `iqtree2` (Snakefile:119) | any | Snakefile:107-119. Absent from the template. |
-| `tree.method`, `tree.threads` | | | not read | Defect list A. The Snakefile hardcodes `threads: 8` (Snakefile:327). The `drt_run` rule uses `threads: 2` and BEAST seed `1{rep}` (Snakefile:540-543). |
+| `tree.binary` | string | no | first found of `iqtree3`, `iqtree2`, `iqtree` on PATH; if none is found the `ml_tree` rule stops when it runs, with a message naming the three names and `tree.binary` (a dry run still works) | any | Snakefile:107-119. Absent from the template. |
+| `tree.method` | | | not read | Defect list A. `tree.threads` was removed 2026-12-30 under DR-016 (nothing read it; a config that still sets it is ignored without a message). The Snakefile hardcodes `threads: 8` (Snakefile:327). The `drt_run` rule uses `threads: 2` and BEAST seed `1{rep}` (Snakefile:540-543). |
 
 ### temporal_signal
 
@@ -302,7 +302,7 @@ The defaults for the two `alert_on_*` keys are the fallbacks at gates.py:1850 (`
 
 1. `locus` against `loci`. Exactly one (config.py:99-105). `loci` is for a segmented pathogen (config.py:25-26), but nothing stops an unsegmented config from using `loci`, which only warns (config.py:169-174).
 
-2. The `loci` block is validated by a separate path. Everything from the duplicate-name check through `references.assign_from`, `hosts.vector_policy` and per-locus clock priors sits inside `if loci is not None` and ends with `return _finish(...)` (config.py:159-258). A single-`locus` config never reaches the `assign_from` or `vector_policy` checks. Conversely, the `coordinate_reference` checks run only for single-`locus` configs (config.py:267-299); a `loci` config gets none of them.
+2. The `loci` block is validated by a separate path. Everything from the duplicate-name check through `hosts.vector_policy` and per-locus clock priors sits inside `if loci is not None` and ends with `return _finish(...)` (config.py:159-258). A single-`locus` config never reaches the `vector_policy` check (the `references.assign_from` check was removed 2026-12-30 under DR-016). Conversely, the `coordinate_reference` checks run only for single-`locus` configs (config.py:267-299); a `loci` config gets none of them.
 
 3. `segments.*` applies only when `loci` is set and `virus.segmented` is true (config.py:176-207). With `segmented: false` the settings are ignored in a workflow run. curate.py:558 reads `segments.isolate_key` always, but it has effect only when more than one locus is analysed (curate.py:559). The Snakefile runs the congruence step only when `CONGRUENCE` holds: segmented, more than one locus, and `congruence_gate` on (Snakefile:124-125), so `collapse_support` and `reassortant_threshold` are not read with `segmented: false`.
 
@@ -339,7 +339,7 @@ Each is shown in `config/pathogen/_template.yaml` as a live setting. A user who 
 | `alignment.aligner` | 100 | MAFFT is hardcoded |
 | `alignment.trim` | 102 | |
 | `tree.method` | 108 | IQ-TREE is hardcoded |
-| `tree.threads` | 112 | Snakefile:327 sets `threads: 8` |
+| `tree.threads` | 112 | Removed 2026-12-30 under DR-016. Snakefile:327 sets `threads: 8` |
 | `temporal_signal.max_concentration` | 128 | concentration is computed and reported, never thresholded from config | Removed 2026-12-15 (DR-016).
 | `temporal_signal.on_weak` | 130 | Snakefile:169-171 branches on the verdict and `on_fail` only | Removed 2026-12-15 (DR-016).
 | `beast.substitution_model` | 140 | HKY+G4 hardcoded. Highest risk. | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.** Removed 2026-12-15 (DR-016).
@@ -348,22 +348,21 @@ Each is shown in `config/pathogen/_template.yaml` as a live setting. A user who 
 | `nextstrain.update.schedule` | 183 | |
 | `nextstrain.update.keep_builds` | 184 | |
 
-That is seventeen keys. The audit summary said about 14; its own itemised list has seventeen, and this table follows the list. Three further keys are read only by validate() and change nothing: `hosts.vector_policy`, `references.assign_from` and the `exclude` value of `imprecise_date_policy` (see below and the dates section).
+That is seventeen keys. The audit summary said about 14; its own itemised list has seventeen, and this table follows the list. One further key is read only by validate() and changes nothing: `hosts.vector_policy`. (The `exclude` value of `imprecise_date_policy` is now an error, DR-022; `references.assign_from` was removed, DR-016; `locus.coordinate_reference.accession` is read by `auspice entropy`.)
 
 Keys read only by validate() and by nothing downstream:
 
 | Key | Reader |
 |---|---|
 | `beast.n_chains` | config.py:375-387. The gates use the count of chain files (gates.py:758). |
-| `locus.coordinate_reference.accession` | config.py:294-299 |
 | `locus.coordinate_reference.cds` | config.py:274-293 |
-| `hosts.reservoir_candidates` | config.py:331-335 |
+| `hosts.reservoir_candidates` | Removed 2026-12-30 under DR-016; the check at config.py:331-335 is gone |
 | `hosts.vector_policy` | config.py:243-251 |
-| `references.assign_from` | config.py:237-241 |
+| `references.assign_from` | Removed 2026-12-30 under DR-016; the check at config.py:237-241 is gone |
 | `hosts.min_group_size`, `hosts.dta_other` (pipeline-wise) | preflight.py:162, :194 in `check_trait_states`, which nothing calls; `dta_other` also feeds validate()'s printed state count (config.py:403) |
 | `segments.concatenate` (values `never`, `if_congruent`) | config.py:190 | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.**
 
-The coordinate-reference warning (config.py:294-299) says annotation positions "will fall back to alignment columns" when the accession is unset. No config read implements either branch. The auspice rule passes no `--reference` (Snakefile:567-585), so `pick_coordinate_reference` (auspice.py:538-551) picks the least-gapped sequence of the alignment. `coordinate_reference.accession` is never used to choose it, so setting it changes nothing, and annotation uses an arbitrary alignment member, not alignment columns. The warning is misleading in both directions.
+The coordinate-reference warning (config.py:294-299) says annotation positions "will fall back to alignment columns" when the accession is unset. No config read implements either branch. The auspice rule passes no `--reference` (Snakefile:567-585), so `pick_coordinate_reference` (auspice.py:538-551) picks the least-gapped sequence of the alignment. `coordinate_reference.accession` is never used to choose it, so setting it changes nothing, and annotation uses an arbitrary alignment member, not alignment columns. The warning is misleading in both directions. Fixed 2026-12-30 (wildphylo#15, home#582): `pick_coordinate_reference` takes the configured accession when it is in the alignment, and the warning now says the least-gapped sequence is used when the key is unset. The auspice rule still passes no `--reference`; `auspice entropy` reads the accession from `--config`.
 
 `locus_opt` (Snakefile:137-148) is a helper that falls back from a locus key to `dates` then `beast`. It is defined and never called (grep of the Snakefile). Per-locus fallback is done in Python (beast.py:1132-1133, beastxml.py:37-46) instead.
 
@@ -380,7 +379,7 @@ A config built from the template cannot express these, and the template cannot b
 | `hosts.dta_states` | config.py:340, :400; beast.py:1009; auspice.py:365; gates.py:964 (traitsignal.py:68 and :261 are a docstring and an error message, not reads) |
 | `hosts.dta_other` | config.py:403 only (preflight.py:162 is uncalled) |
 | `hosts.vector_policy` | config.py:243 |
-| `references.assign_from` | config.py:237 |
+| `references.assign_from` | Removed 2026-12-30 under DR-016; the check at config.py:237 is gone |
 | `tree.binary`, `tree.extra_args` | Snakefile:107, :324 |
 | `beast.discrete_trait.poisson_lambda` | beast.py:1036 |
 | `nextstrain.build_url`, `nextstrain.description`, `nextstrain.color_by` | auspice.py:474, :434, :410 |
@@ -405,7 +404,7 @@ Mechanics. `validate()` returns `(errors, warnings)`, both lists of strings (con
 | `tree.fast` not bool; `tree.seed` not a non-negative int | 147, 153 |
 | `loci` not a non-empty list; duplicate locus names; no locus with `analyse: true` | 161, 165, 168 |
 | per-locus clock prior not a number or outside [1e-9, 1e-1] | 217, 222 |
-| `references.assign_from` not a locus name | 239 |
+| `references.assign_from` not a locus name | removed 2026-12-30 under DR-016 |
 | bad `hosts.vector_policy` | 245 |
 | no aliases | 254, 270 |
 | `coordinate_reference.cds` span not a multiple of 3, or not an int pair | 280, 293 |
@@ -433,9 +432,9 @@ Mechanics. `validate()` returns `(errors, warnings)`, both lists of strings (con
 9. A trait name omitted from a config with the trait enabled. Stages disagree on `host` and `host_group` (see the defect under `beast.discrete_trait`).
 10. A DRT chain length believed to be short. It is not applied (see the defect under `beast.date_randomisation`).
 11. `temporal_signal.on_fail: null`. Passes validation and lets a failing locus go on to BEAST with no warning (Snakefile:169-171). A gate bypass.
-12. `hosts.vector_policy`, `references.assign_from` and `imprecise_date_policy: exclude`. Validated, then ignored.
+12. `hosts.vector_policy`. Validated, then ignored. (`references.assign_from` was removed 2026-12-30 under DR-016, and `imprecise_date_policy: exclude` is refused since DR-022.)
 13. A `burnin_fraction` that is not a whole percent (0.29 gives 28 in `mcc_tree`, Snakefile:520).
-14. Null sections. `hosts.wild_groups: null` and `temporal_signal: null` crash validate() instead of reporting an error. A 3-element `coordinate_reference.cds` is silently ignored (config.py:276). `dates.max_year: 0` is unset to validate() (config.py:128 uses `or`) but 0 to curate (curate.py:375, dates.py:108 tests `is None`).
+14. Null sections. `hosts.wild_groups: null` and `temporal_signal: null` were crashes in validate(); both are now reported as errors. A 3-element `coordinate_reference.cds` is silently ignored (config.py:276). `dates.max_year: 0` is unset to validate() (config.py:128 uses `or`) but 0 to curate (curate.py:375, dates.py:108 tests `is None`).
 
 ## Worked minimal config
 
@@ -493,7 +492,7 @@ What each key does:
 | `subsample.*` | Target tips, year bin width and seed for the stratified subset sent to BEAST. |
 | `nextstrain.build_name` | The Auspice dataset name, and so the URL. |
 
-Template against code: besides the three differences recorded above (`fetch.min_length`, `imprecise_date_policy`, `max_gap_fraction`), template `threads: AUTO` is unread, and `max_ambiguity_fraction` 0.05 and `min_identity` 0.80 match the code.
+Template against code: besides the two differences recorded above (`imprecise_date_policy` and `max_gap_fraction`; the `fetch.min_length` difference was settled by DR-023), `max_ambiguity_fraction` 0.05 and `min_identity` 0.80 match the code.
 
 What the minimal config leaves on by default: the discrete trait is off (`enabled` absent), the date-randomisation test is off, the temporal gate stops on failure, tree search is full (not `-fast`), the date policy is `midpoint`, the clock prior is centred on the measured slope, and `tree.ufboot` and `tree.alrt` are omitted, so no branch support is computed. For a real analysis add `tree.ufboot`, `tree.alrt`, `hosts.wild_groups`, `locus.expected_length` and a `coordinate_reference`, and decide `dates.imprecise_date_policy` explicitly.
 

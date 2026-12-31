@@ -59,8 +59,10 @@ interval  - wider, more honest HPDs
             trees; mixing can collapse
           - not comparable with a previously published midpoint analysis
             without rerunning both
-exclude   - only sane when imprecise tips are a small minority AND dropping
-            them does not gut a host group or a time period. Almost never the
+exclude   - not offered: the config validator refuses it until something
+            implements it (DR-022). It would only be sane when imprecise tips
+            are a small minority AND dropping them does not gut a host group
+            or a time period. Almost never the
             right answer for GenBank-derived wildlife datasets, where the
             imprecise tips are usually the old ones carrying the temporal span
 """
@@ -74,7 +76,7 @@ from typing import Any
 
 @dataclass
 class DatePolicyRecommendation:
-    policy: str  # midpoint | interval | exclude
+    policy: str  # midpoint | interval
     confidence: str  # strong | moderate | marginal
     n_total: int = 0
     n_imprecise: int = 0

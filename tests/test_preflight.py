@@ -309,7 +309,6 @@ def seg_cfg(**over):
             "seeds": [1, 2],
             "discrete_trait": {"enabled": False},
         },
-        "references": {"assign_from": "seg2"},
     }
     c.update(over)
     return c
@@ -359,12 +358,6 @@ def test_two_segments_warns_about_pairwise_only():
     c["loci"][2]["analyse"] = False
     _e, w = validate(c)
     assert any("odd one out" in x for x in w)
-
-
-def test_serotype_assignment_must_name_a_real_locus():
-    c = seg_cfg(references={"assign_from": "seg99"})
-    e, _w = validate(c)
-    assert any("assign_from" in x for x in e)
 
 
 def test_duplicate_locus_names_fatal():

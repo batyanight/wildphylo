@@ -77,7 +77,7 @@ dates:
   max_year: null          # null = current year + 1
   # Year-only dates are the majority here. 'interval' samples the tip date
   # within its uncertainty window rather than fixing it at the midpoint.
-  imprecise_date_policy: interval   # midpoint | interval | exclude
+  imprecise_date_policy: interval   # midpoint | interval
 
 # --- host normalisation -----------------------------------------------------
 hosts:
@@ -85,7 +85,6 @@ hosts:
   # Groups considered wild for the purposes of subsampling and reporting.
   # This was a hardcoded set inside 06_subsample.py.
   wild_groups: [wild_felid, wild_canid, mustelid, procyonid, ailurid, ursid, viverrid]
-  reservoir_candidates: [procyonid]
   min_group_size: 5       # warn below this; a singleton group cannot inform a rate
 
   # Discrete-trait states. The host table defines 12 functional groups, which
@@ -149,7 +148,6 @@ tree:
   model: MFP                  # ModelFinder; set explicitly to pin a model
   ufboot: 1000
   alrt: 1000
-  threads: AUTO
 
 # --- temporal signal gate ---------------------------------------------------
 # This gate decides whether the Bayesian step runs. Thresholds are tripwires,

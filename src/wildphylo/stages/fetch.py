@@ -27,6 +27,9 @@ RETRY_LIMIT = 5
 RETRY_BACKOFF = 3.0  # seconds, doubled each retry
 log = logging.getLogger(__name__)
 
+# `fetch.min_length` when the config leaves it out: the template's value (DR-023).
+_DEFAULT_MIN_LENGTH = 300
+
 
 def build_query(cfg: dict[str, Any]) -> str:
     """Assemble the Entrez query from config.
@@ -37,7 +40,7 @@ def build_query(cfg: dict[str, Any]) -> str:
     morbillivirus and would silently truncate a large dsDNA genome.
     """
     f = cfg["fetch"]
-    lo = f.get("min_length", 200)
+    lo = f.get("min_length", _DEFAULT_MIN_LENGTH)
     hi = f.get("max_length", 50000)
     query = f"txid{f['taxid']}[Organism:exp] AND {lo}:{hi}[Sequence Length]"
     extra = (f.get("query_filter") or "").strip()

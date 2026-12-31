@@ -157,7 +157,6 @@ dates:
 hosts:
   table: config/host_groups_btv.tsv
   wild_groups: [wild_cervid, wild_bovid, wild_camelid, wild_other_ruminant]
-  reservoir_candidates: [wild_cervid, domestic_sheep, domestic_cattle]
   min_group_size: 5
 
   # Discrete-trait states. Deliberately coarse: BTV host records are dominated
@@ -215,9 +214,9 @@ references:
                       BTV-9, BTV-10, BTV-11, BTV-12, BTV-13, BTV-14, BTV-15,
                       BTV-16, BTV-17, BTV-18, BTV-19, BTV-20, BTV-21, BTV-22,
                       BTV-23, BTV-24, BTV-25, BTV-26, BTV-27, BTV-28, BTV-29]
-  # Serotype is assigned from Seg-2 only. Assigning it from a concatenate or
-  # from any other segment is wrong, and in a reassortant it is meaningless.
-  assign_from: seg2
+  # Note on the biology, not a setting: serotype is a property of Seg-2 (VP2).
+  # Calling it from a concatenate or from any other segment is wrong, and in a
+  # reassortant it is meaningless.
 
 alignment:
   aligner: mafft
@@ -235,7 +234,6 @@ tree:
   model: MFP
   ufboot: 1000
   alrt: 1000
-  threads: AUTO
   # Built per analysed segment. There is no concatenated tree unless the
   # congruence gate permits one, which for BTV it is not expected to.
   per_locus: true

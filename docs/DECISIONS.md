@@ -1244,6 +1244,92 @@ acknowledgement, so no build goes out without one.
 If a pathogen's text grows past a few paragraphs, a file option can be added
 then. No shipped config sets the key.
 
+
+---
+
+## DR-022 — `imprecise_date_policy: exclude` is refused until something implements it
+
+**Status:** accepted
+**Applies to:** `dates.imprecise_date_policy`, `loci[].imprecise_date_policy`, `wildphylo config validate`
+**Decided by:** owner's ruling, home#582, 2026-12-30; `_date_policy_error` in `wildphylo/config.py`, tested in `tests/test_clear_failures.py`
+
+### Decision
+
+Decided 2026-12-30, owner's ruling, home#582. `config validate` reports
+`imprecise_date_policy: exclude` as an error, in the top-level `dates` section
+and in a `loci` entry. The message says nothing implements it yet and names the
+two values that work, `midpoint` and `interval`. Any other unknown value is
+still an error that lists those two.
+
+### Why
+
+The validator accepted `exclude`, but no step drops a tip for an imprecise date,
+so a config that set it ran as `midpoint` with no message. A choice the owner
+made on purpose was not the one the build used. No shipped config sets it, so no
+shipped build changes.
+
+### Not done
+
+- Implementing exclusion. It is a modelling choice with its own cost (the
+  imprecise tips are often the oldest ones, so dropping them can remove the
+  temporal span; see the `exclude` note in `datepolicy.py`) and nobody has asked
+  for it for a pathogen.
+- Keeping the value and warning. A warning is easy to miss in a long dry-run
+  log, and the run would still use the wrong policy.
+
+### How to revisit
+
+When a pathogen needs exclusion, implement it where `interval` is acted on
+(`beastxml.py`, `stages/beast.py`), with a test that a tip is dropped, then
+allow the value in `_date_policy_error`, in the template comment and in
+`SPEC-config.md`. The date-policy recommendation in `datepolicy.py` only ever
+returns `midpoint` or `interval`, so it needs no change.
+
+
+---
+
+## DR-023 — Length defaults match the template: 300 for `fetch.min_length` and `locus.min_usable_length`
+
+**Status:** accepted
+**Applies to:** `fetch.min_length`, `locus.min_usable_length` (and the same key per `loci` entry), `wildphylo fetch`, `wildphylo curate`
+**Decided by:** owner's ruling, home#582, 2026-12-30; `_DEFAULT_MIN_LENGTH` in `wildphylo/stages/fetch.py` and `_DEFAULT_MIN_USABLE_LENGTH` in `wildphylo/stages/curate.py`, tested in `tests/test_clear_failures.py`
+
+### Decision
+
+Decided 2026-12-30, owner's ruling, home#582. A config that leaves out
+`fetch.min_length` gets 300 (it got 200). A config that leaves out
+`min_usable_length` gets 300 on every extraction path (the annotation path got 0,
+so the `_too_short` tag could never fire there). Each default is one private
+constant, so the template and the code state the same number.
+
+### Why
+
+The template already showed 300 for both, so a config derived from it and
+trimmed did not get what the template said. A minimum of 0 on one path made the
+check a no-op on exactly the path that trusts the feature annotation.
+
+### What changed for configs
+
+Every shipped config sets both keys, so no shipped build moves. A config in a
+pathogen repo that left either key out gets the new default: its fetch query
+asks for sequences of 300 nt or more, and an annotated feature under 300 nt is
+tagged `_too_short`. Look at those configs again and set the key explicitly if
+the old behaviour was intended.
+
+### Not done
+
+- Keeping 200 for `fetch.min_length` and changing the template. 300 is the
+  figure the template and the other two extraction paths already use.
+- A validation warning for a missing key. The default is now the template's, so
+  a missing key does what the template shows.
+
+### How to revisit
+
+For a pathogen with short informative sequences, set the key in its config. The
+defaults change again only with a new decision record.
+
+---
+
 ## DR-024 — A segment pair with no split left to compare is not compared, and reads `unknown`
 
 **Status:** accepted

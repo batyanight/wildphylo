@@ -40,14 +40,14 @@ it anywhere else.
 - **host** — the organism a sequence was sampled from, as reported. For a vector-borne pathogen this can be a vector; see vector policy.
 - **host group** — the normalised host category in the metadata column `host_group`, from the table named in `hosts.table` (CDV: `config/host_groups.tsv`; examples procyonid, wild_canid).
 - **wild group** — a host group counted as wildlife in `hosts.wild_groups`.
-- **reservoir candidate** — a host group hypothesised to maintain the virus (`hosts.reservoir_candidates`). A listed group the host table never produces is a warning, not an error.
+- **reservoir candidate** — a host group hypothesised to maintain the virus (the config key `hosts.reservoir_candidates` was removed 2026-12-30 under DR-016: nothing read it).
 - **min group size** — `hosts.min_group_size`: the smallest host group allowed to become a trait state (default 5 in preflight).
 - **vector policy** — `hosts.vector_policy`: how vector-derived sequences enter the trait analysis: `exclude`, `state` or `annotate`; the default is `annotate` (DR-006): vector sequences stay in the tree and add no host transitions.
 - **vector state** — a trait state for a vector group. EEEV uses three by exception (DR-012): `vector_ornithophilic`, `vector_bridge`, and `vector_other`, which stays annotated outside the trait analysis. Not inherited by other vector-borne pathogens.
 - **enzootic cycle** — the transmission cycle that maintains a pathogen in its natural hosts between outbreaks (EEEV: passerines and Culiseta melanura). EEEV only.
 - **bridge vector** — a vector that feeds on both the maintenance hosts and other hosts, so carries the pathogen out of the enzootic cycle (EEEV: Coquillettidia perturbans, Aedes spp.). Its own vector state under DR-012. EEEV only.
 - **spillover** — transmission out of the enzootic cycle into a dead-end host (EEEV: equid, human, ratite). EEEV only.
-- **dead-end host** — a host that does not transmit onward (EEEV: every mammalian host, and ratites). EEEV only; it is why `reservoir_candidates` holds only avian groups there.
+- **dead-end host** — a host that does not transmit onward (EEEV: every mammalian host, and ratites). EEEV only. The config key `reservoir_candidates` was removed under DR-016 on 2026-12-30, so nothing in a config records that EEEV has only avian reservoirs; that intent lives in the EEEV design (`docs/SPEC-eeev.md`) and in `hosts.wild_groups`.
 - **vaccine strain** — a sequence matching the file named in `exclude.vaccine_patterns_file` (CDV: `config/vaccine_strains.txt`); excluded.
 - **lab passaged** — a sequence derived from cell-culture passage; excluded when `exclude.lab_passaged` is true.
 - **lineage** — a named genotype or clade-level label assigned by placement against lineage references (CDV: America-2).
@@ -71,7 +71,7 @@ it anywhere else.
 
 - **collection date** — the sampling date parsed from the record.
 - **imprecise date** — a collection date given to year or month only.
-- **date policy** — how imprecise dates are handled: `midpoint`, `interval` or `exclude`. The config key is `dates.imprecise_date_policy` (default `midpoint`), and a `loci[].imprecise_date_policy` overrides it for that locus; `wildphylo.datepolicy` chooses between midpoint and interval from the data, and the config value is what runs.
+- **date policy** — how imprecise dates are handled: `midpoint` or `interval` (`exclude` is refused until something implements it, DR-022). The config key is `dates.imprecise_date_policy` (default `midpoint`), and a `loci[].imprecise_date_policy` overrides it for that locus; `wildphylo.datepolicy` chooses between midpoint and interval from the data, and the config value is what runs.
 - **date interval** — the (earliest, latest) bounds of an imprecise date, sampled in BEAST under the `interval` policy.
 - **most recent sample** — the latest collection date; sets the time axis origin.
 

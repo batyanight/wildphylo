@@ -564,10 +564,34 @@ def read_fasta(path: Path) -> dict[str, str]:
     return seqs
 
 
+def _configured_accession(cfg: dict[str, Any], locus: str | None) -> str | None:
+    """``locus.coordinate_reference.accession`` of the config, or of the named ``loci`` entry."""
+    entry: Any = cfg.get("locus")
+    if "loci" in cfg and isinstance(cfg["loci"], list):
+        entry = next(
+            (e for e in cfg["loci"] if isinstance(e, dict) and e.get("name") == locus), None
+        )
+    ref = entry.get("coordinate_reference") if isinstance(entry, dict) else None
+    acc = ref.get("accession") if isinstance(ref, dict) else None
+    return str(acc) if acc else None
+
+
+def _accession_key(label: str) -> str:
+    """A tip label's accession without its version (``AB1234.1|group|2001.5`` gives ``AB1234``)."""
+    return label.split("|", 1)[0].split(".", 1)[0]
+
+
 def pick_coordinate_reference(
-    seqs: dict[str, str], name: str | None, auto: bool
+    seqs: dict[str, str], name: str | None, auto: bool, accession: str | None = None
 ) -> tuple[str, str]:
-    """Return (name, sequence) of the coordinate reference; falls back to the least-gapped one."""
+    """Return (name, sequence) of the coordinate reference.
+
+    An explicit ``name`` wins. Otherwise the configured ``accession``
+    (``locus.coordinate_reference.accession``) is used when a sequence with that
+    accession is in the alignment: an exact match, version included, wins; a
+    match without the version counts when exactly one sequence has it.
+    Otherwise, or with ``auto``, the least-gapped sequence is used.
+    """
     if name and not auto:
         if name not in seqs:
             raise KeyError(
@@ -575,6 +599,29 @@ def pick_coordinate_reference(
                 f"Available (first 5): {list(seqs)[:5]}"
             )
         return name, seqs[name]
+    if accession and not auto:
+        # An exact match, version included, wins. A match without the version
+        # counts only when exactly one sequence has that accession; with
+        # several the pick would depend on file order, so fall back.
+        exact = [k for k in seqs if k.split("|", 1)[0] == accession]
+        versionless = [k for k in seqs if _accession_key(k) == _accession_key(accession)]
+        found = exact or versionless
+        if len(found) == 1:
+            return found[0], seqs[found[0]]
+        if found:
+            log.warning(
+                "locus.coordinate_reference.accession %s matches %d sequences (%s); "
+                "using the least-gapped sequence",
+                accession,
+                len(found),
+                ", ".join(found),
+            )
+        else:
+            log.warning(
+                "locus.coordinate_reference.accession %s is not in the alignment; "
+                "using the least-gapped sequence",
+                accession,
+            )
     chosen = min(seqs, key=lambda k: sum(1 for c in seqs[k] if c in GAPS))
     return chosen, seqs[chosen]
 
@@ -920,13 +967,17 @@ def entropy(args: argparse.Namespace) -> int:
     Exit code is non-zero on a failed check.
     """
     try:
-        resolve(
+        build = resolve(
             args,
             derived=_entropy_derived(),
             required=("json", "alignment", "output"),
         )
-    except UsageError as e:
-        return fail(e)
+        cfg: dict[str, Any] = (
+            build.cfg if build else (load_config(args.config) if args.config else {})
+        )
+    except (UsageError, ConfigError) as e:
+        return fail(UsageError(str(e)) if isinstance(e, ConfigError) else e)
+    configured_accession = _configured_accession(cfg, getattr(args, "locus", None))
     if args.gene_start is not None or args.cds:
         log.warning(
             "note: --gene-start and --cds are ignored — CDS extents now come from "
@@ -962,7 +1013,9 @@ def entropy(args: argparse.Namespace) -> int:
     # --- rebuild the same coordinate frame the annotate step used ---
     reference_error: str | None = None
     try:
-        ref_name, ref_seq = pick_coordinate_reference(seqs, args.reference, args.auto_reference)
+        ref_name, ref_seq = pick_coordinate_reference(
+            seqs, args.reference, args.auto_reference, accession=configured_accession
+        )
     except KeyError as e:
         reference_error = str(e)
     if reference_error is not None:
