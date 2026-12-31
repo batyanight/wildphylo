@@ -21,6 +21,13 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
+* A segment pair with no split left after `segments.collapse_support` is now
+  not compared: it has no entry in `pairwise_rf`, a note names the pair and the
+  threshold, and with two segments the verdict is `unknown` (concatenation off).
+  A build of weakly supported segments that read `congruent` before may now read
+  `unknown`; look again at any concatenation that rested on such a verdict.
+  `mean_rf` and `max_rf` in `congruence.json` are null when no pair was compared
+  (DR-024, home#581).
 * `beast xml` refuses an `interval` config whose tips have no usable date
   uncertainty: no `--metadata`, no `date_uncertainty_years` column, or only
   empty or zero values on tips that are not day-precision. It exits 1 before

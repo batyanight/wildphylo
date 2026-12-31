@@ -64,11 +64,12 @@ class CongruenceResult:
     segments: list[str] = field(default_factory=list)
     n_shared_taxa: int = 0
     pairwise_rf: dict[str, float] = field(default_factory=dict)  # "seg2|seg6" -> normalised RF
-    mean_rf: float = 0.0
-    max_rf: float = 0.0
+    # None when no pair was compared (every pair had no split left; DR-024).
+    mean_rf: float | None = 0.0
+    max_rf: float | None = 0.0
     reassortant_candidates: list[dict[str, Any]] = field(default_factory=list)
     concatenate: bool = False
-    verdict: str = "unknown"  # congruent | mixed | decoupled
+    verdict: str = "unknown"  # congruent | mixed | decoupled | unknown
     notes: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -274,19 +275,51 @@ def assess_congruence(
         name: _splits_counting_collapsed(tr, shared, collapse_support)
         for name, tr in trees.items()
     }
+    not_compared: list[str] = []
     for a, b in combinations(sorted(trees), 2):
+        if not walked[a][0] and not walked[b][0]:
+            # No split left in either tree: RF would be 0/0, not 0.0 (DR-024).
+            not_compared.append(f"{a}|{b}")
+            continue
         res.pairwise_rf[f"{a}|{b}"] = round(_rf(walked[a][0], walked[b][0]), 4)
     n_collapsed = sum(w[1] for w in walked.values())
 
     vals = list(res.pairwise_rf.values())
-    res.mean_rf = round(sum(vals) / len(vals), 4)
-    res.max_rf = round(max(vals), 4)
+    if vals:
+        res.mean_rf = round(sum(vals) / len(vals), 4)
+        res.max_rf = round(max(vals), 4)
+    else:
+        res.mean_rf = None
+        res.max_rf = None
 
     res.reassortant_candidates = find_reassortant_candidates(
         trees, shared, neighbour_k, reassortant_threshold
     )
 
-    if res.max_rf <= congruent_max_rf:
+    for pair in not_compared:
+        a, b = pair.split("|")
+        where = (
+            f"at collapse_support {collapse_support}"
+            if collapse_support is not None
+            else "(the trees have no resolved split)"
+        )
+        res.notes.append(
+            f"segments {a} and {b} were not compared: no split was left to compare "
+            f"{where}, so the pair says nothing about congruence"
+        )
+
+    if res.max_rf is None:
+        res.verdict = "unknown"
+        res.concatenate = False
+    elif res.max_rf <= congruent_max_rf and not_compared:
+        res.verdict = "unknown"
+        res.concatenate = False
+        res.notes.append(
+            f"the pairs that were compared agree (max normalised RF {res.max_rf:.3f}), "
+            "but a pair that was not compared cannot be called congruent, so "
+            "concatenation cannot be justified"
+        )
+    elif res.max_rf <= congruent_max_rf:
         res.verdict = "congruent"
         res.concatenate = True
         res.notes.append(
