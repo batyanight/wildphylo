@@ -64,9 +64,10 @@ class CongruenceResult:
     segments: list[str] = field(default_factory=list)
     n_shared_taxa: int = 0
     pairwise_rf: dict[str, float] = field(default_factory=dict)  # "seg2|seg6" -> normalised RF
-    # None when no pair was compared (every pair had no split left; DR-024).
-    mean_rf: float | None = 0.0
-    max_rf: float | None = 0.0
+    # None whenever no pair of trees was compared: one segment, fewer than four
+    # shared taxa, or no split left in any pair (DR-024).
+    mean_rf: float | None = None
+    max_rf: float | None = None
     reassortant_candidates: list[dict[str, Any]] = field(default_factory=list)
     concatenate: bool = False
     verdict: str = "unknown"  # congruent | mixed | decoupled | unknown
@@ -288,9 +289,6 @@ def assess_congruence(
     if vals:
         res.mean_rf = round(sum(vals) / len(vals), 4)
         res.max_rf = round(max(vals), 4)
-    else:
-        res.mean_rf = None
-        res.max_rf = None
 
     res.reassortant_candidates = find_reassortant_candidates(
         trees, shared, neighbour_k, reassortant_threshold

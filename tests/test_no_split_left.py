@@ -199,3 +199,43 @@ def test_congruence_gate_report_does_not_crash_on_a_pair_with_no_value(tmp_path:
     assert "UNKNOWN" in text
     assert "not compared" in text
     assert "0.0000" not in text
+
+
+# --- the two older results that compare nothing (home#585) -------------------
+
+
+def test_single_segment_result_has_no_rf_values(topologies):
+    r = assess_congruence({"seg2": t(topologies["congruent"])})
+    assert (r.verdict, r.concatenate) == ("congruent", True)
+    assert r.mean_rf is None and r.max_rf is None
+    assert r.pairwise_rf == {}
+    assert any("vacuous" in n for n in r.notes)
+
+
+def test_fewer_than_four_shared_taxa_result_has_no_rf_values():
+    a = t("((A:1,B:1):1,(C:1,D:1):1);")
+    b = t("((W:1,X:1):1,(Y:1,Z:1):1);")
+    r = assess_congruence({"seg2": a, "seg6": b}, collapse_support=None)
+    assert (r.verdict, r.concatenate) == ("unknown", False)
+    assert r.mean_rf is None and r.max_rf is None
+    assert r.pairwise_rf == {}
+
+
+def test_gate_report_says_not_compared_for_fewer_than_four_shared_taxa(tmp_path: Path):
+    paths = []
+    for name, nwk in (("seg2", "((A,B),(C,D));"), ("seg6", "((W,X),(Y,Z));")):
+        p = tmp_path / f"{name}.nwk"
+        p.write_text(nwk)
+        paths.append(str(p))
+    out = tmp_path / "congruence.json"
+    md = tmp_path / "congruence.md"
+    rc = cli.main(
+        ["gates", "congruence", "--trees", *paths, "--out-json", str(out), "--out-md", str(md)]
+    )
+    assert rc == 0
+    data = json.loads(out.read_text())
+    assert data["verdict"] == "unknown" and data["concatenate"] is False
+    assert data["max_rf"] is None and data["mean_rf"] is None
+    text = md.read_text()
+    assert text.count("not compared") == 2
+    assert "0.0000" not in text
