@@ -48,6 +48,7 @@ analysis from being run unnoticed, which is the common failure.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import asdict, dataclass, field
 from itertools import combinations
 from typing import TYPE_CHECKING, Any
@@ -74,6 +75,61 @@ class CongruenceResult:
         return asdict(self)
 
 
+# A support label is one number ("95") or IQ-TREE's combined "SH-aLRT/UFboot"
+# ("87.5/95"). Bio.Phylo stores the first as `confidence` and the second as `name`.
+_NUM = r"[0-9]+(?:\.[0-9]*)?(?:[eE][-+]?[0-9]+)?|\.[0-9]+"
+_COMBINED_LABEL = re.compile(rf"\s*(?:{_NUM})\s*/\s*({_NUM})\s*")
+
+
+def _node_support(node: Any) -> float | None:
+    """Branch support of an internal node, or None when it carries none.
+
+    A numeric `confidence` is used as is. Failing that, a combined support
+    label "<SH-aLRT>/<UFboot>" gives its second number, the UFboot value
+    (DR-019). SH-aLRT is not used. Any other name (a real clade name, say) is
+    not support. A tip is never read: its name is a taxon, not a label.
+    """
+    if node.is_terminal():
+        return None
+    conf = getattr(node, "confidence", None)
+    if conf is not None:
+        return float(conf)
+    name = getattr(node, "name", None)
+    if isinstance(name, str):
+        m = _COMBINED_LABEL.fullmatch(name)
+        if m:
+            return float(m.group(1))
+    return None
+
+
+def _splits_counting_collapsed(
+    tree: Tree, taxa: set[str], collapse_support: float | None
+) -> tuple[set[frozenset[str]], int, str | None]:
+    """Return (splits, number collapsed, one unreadable internal label).
+
+    The unreadable label is a name on an internal node that is not support
+    (None if there is none). The last two are only filled in when
+    collapse_support is set.
+    """
+    out: set[frozenset[str]] = set()
+    collapsed = 0
+    unreadable: str | None = None
+    for clade in tree.get_nonterminals():
+        support = _node_support(clade) if collapse_support is not None else None
+        if support is None and collapse_support is not None and unreadable is None and clade.name:
+            unreadable = str(clade.name)
+        side: set[str] = {t.name for t in clade.get_terminals()} & taxa
+        other = taxa - side
+        if len(side) < 2 or len(other) < 2:
+            continue
+        if collapse_support is not None and support is not None and support < collapse_support:
+            collapsed += 1
+            continue
+        smaller = min((side, other), key=lambda s: (len(s), sorted(s)))
+        out.add(frozenset(smaller))
+    return out, collapsed, unreadable
+
+
 def splits(
     tree: Tree, taxa: set[str], collapse_support: float | None = None
 ) -> set[frozenset[str]]:
@@ -83,21 +139,10 @@ def splits(
     trees with different sampling can be compared.
 
     collapse_support ignores clades whose support falls below the threshold,
-    so that unresolved nodes are not counted as topological disagreement.
+    so that unresolved nodes are not counted as topological disagreement. For
+    a combined support label ("SH-aLRT/UFboot") the UFboot value is compared.
     """
-    out: set[frozenset[str]] = set()
-    for clade in tree.get_nonterminals():
-        if collapse_support is not None:
-            conf = getattr(clade, "confidence", None)
-            if conf is not None and float(conf) < collapse_support:
-                continue
-        side: set[str] = {t.name for t in clade.get_terminals()} & taxa
-        other = taxa - side
-        if len(side) < 2 or len(other) < 2:
-            continue
-        smaller = min((side, other), key=lambda s: (len(s), sorted(s)))
-        out.add(frozenset(smaller))
-    return out
+    return _splits_counting_collapsed(tree, taxa, collapse_support)[0]
 
 
 def normalised_rf(
@@ -107,8 +152,11 @@ def normalised_rf(
 
     0 = identical topology on the shared taxa; 1 = no split in common.
     """
-    sa = splits(tree_a, taxa, collapse_support)
-    sb = splits(tree_b, taxa, collapse_support)
+    return _rf(splits(tree_a, taxa, collapse_support), splits(tree_b, taxa, collapse_support))
+
+
+def _rf(sa: set[frozenset[str]], sb: set[frozenset[str]]) -> float:
+    """Normalised RF of two split sets."""
     total = len(sa) + len(sb)
     if total == 0:
         return 0.0
@@ -220,9 +268,15 @@ def assess_congruence(
             "large blocks of missing sequence, which biases branch lengths"
         )
 
+    # One walk per tree: its splits, how many were collapsed, and a label that
+    # could not be read as support.
+    walked = {
+        name: _splits_counting_collapsed(tr, shared, collapse_support)
+        for name, tr in trees.items()
+    }
     for a, b in combinations(sorted(trees), 2):
-        rf = normalised_rf(trees[a], trees[b], shared, collapse_support)
-        res.pairwise_rf[f"{a}|{b}"] = round(rf, 4)
+        res.pairwise_rf[f"{a}|{b}"] = round(_rf(walked[a][0], walked[b][0]), 4)
+    n_collapsed = sum(w[1] for w in walked.values())
 
     vals = list(res.pairwise_rf.values())
     res.mean_rf = round(sum(vals) / len(vals), 4)
@@ -269,7 +323,16 @@ def assess_congruence(
             "rather than transmission"
         )
 
-    if collapse_support is not None:
+    for name in sorted(walked):
+        label = walked[name][2]
+        if label is not None:
+            res.notes.append(
+                f"support labels of tree {name} could not be read (for example "
+                f"{label!r}), so splits at those nodes were not collapsed. Read "
+                "support is a number or a combined SH-aLRT/UFboot label"
+            )
+
+    if collapse_support is not None and n_collapsed > 0:
         res.notes.append(
             f"splits with support below {collapse_support} were ignored before "
             "comparison; report this threshold, since RF is sensitive to it and "

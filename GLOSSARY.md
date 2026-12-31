@@ -61,6 +61,9 @@ it anywhere else.
 - **reassortant threshold** — `segments.reassortant_threshold`: the cutoff on a taxon's reassortment score (1 minus its mean neighbour-set similarity across segment trees); a taxon scoring at or above it is flagged as a reassortant candidate. Default 0.6.
 - **reassortment screen** — `find_reassortant_candidates`: scores each taxon by how unstable its neighbours are across segment trees. A screen, not a test; a poorly resolved segment also scores high.
 - **collapse support** — `segments.collapse_support`: splits below this support are collapsed before topologies are compared.
+- **UFboot** — ultrafast bootstrap support (IQ-TREE `-B`, config `tree.ufboot`). The number the pipeline reads as a node's support when a label carries both measures (DR-019).
+- **SH-aLRT** — the Shimodaira-Hasegawa approximate likelihood-ratio test support (IQ-TREE `--alrt`, config `tree.alrt`). Written next to UFboot but never thresholded by the pipeline (DR-019).
+- **combined support label** — IQ-TREE's internal node label `SH-aLRT/UFboot` (for example `87.5/95`), written when both measures are on. The pipeline reads its second number, the UFboot value (DR-019). A label that is neither a number nor `number/number` is not support.
 - **concatenation** — joining segment alignments; `segments.concatenate` is `never`, `if_congruent` or `always`.
 - **division** — US state, in GenBank geo terms; a value for `nextstrain.geo_resolutions`. EEEV only; nothing parses it out of records yet.
 
