@@ -275,11 +275,11 @@ def assess_congruence(
         name: _splits_counting_collapsed(tr, shared, collapse_support)
         for name, tr in trees.items()
     }
-    not_compared: list[str] = []
+    not_compared: list[tuple[str, str]] = []
     for a, b in combinations(sorted(trees), 2):
         if not walked[a][0] and not walked[b][0]:
             # No split left in either tree: RF would be 0/0, not 0.0 (DR-024).
-            not_compared.append(f"{a}|{b}")
+            not_compared.append((a, b))
             continue
         res.pairwise_rf[f"{a}|{b}"] = round(_rf(walked[a][0], walked[b][0]), 4)
     n_collapsed = sum(w[1] for w in walked.values())
@@ -296,16 +296,14 @@ def assess_congruence(
         trees, shared, neighbour_k, reassortant_threshold
     )
 
-    for pair in not_compared:
-        a, b = pair.split("|")
-        where = (
-            f"at collapse_support {collapse_support}"
-            if collapse_support is not None
-            else "(the trees have no resolved split)"
-        )
+    if collapse_support is not None:
+        why = f"no split was left to compare at collapse_support {collapse_support}"
+    else:
+        why = "neither tree has a resolved split"
+    for a, b in not_compared:
         res.notes.append(
-            f"segments {a} and {b} were not compared: no split was left to compare "
-            f"{where}, so the pair says nothing about congruence"
+            f"segments {a} and {b} were not compared: {why}, "
+            "so the pair says nothing about congruence"
         )
 
     if res.max_rf is None:

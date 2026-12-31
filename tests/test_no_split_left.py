@@ -6,10 +6,12 @@ two weakly supported trees read `congruent`. Nothing had been compared
 (batyanight/home#581).
 """
 
+import io
 import json
 from pathlib import Path
 
-from test_segments import CONGRUENT, ONE_MOVED, SWAPPED, t
+from Bio import Phylo
+
 from wildphylo import cli
 from wildphylo.segments import assess_congruence, normalised_rf
 
@@ -20,6 +22,10 @@ WEAK_B = "((((A,E)10,C)10,F)10,(B,D)10);"
 STRONG_A = "((((A,B)95,C)95,D)95,(E,F)95);"
 # One tree keeps splits (95) and the other keeps none (10), same topology.
 STRONG_B = "((((A,E)95,C)95,F)95,(B,D)95);"
+
+
+def t(newick):
+    return Phylo.read(io.StringIO(newick), "newick")
 
 
 def _pair(x, y, **kw):
@@ -33,11 +39,30 @@ def test_pair_with_no_split_left_is_unknown_and_named():
     r = _pair(WEAK_A, WEAK_B, collapse_support=70.0)
     assert r.verdict == "unknown"
     assert r.concatenate is False
+    # The Done-when's literal assertion; the line above implies it.
     assert r.verdict != "congruent"
     note = next(n for n in r.notes if "no split was left to compare" in n)
     assert "seg2" in note and "seg6" in note and "70" in note
     assert "says nothing about congruence" in note
     assert not any("concatenation is defensible" in n for n in r.notes)
+
+
+def test_segment_name_with_a_pipe_does_not_break_the_note():
+    star = "(A,B,C,D,E,F);"
+    r = assess_congruence({"seg|a": t(star), "seg2": t(star)}, collapse_support=70.0)
+    assert r.verdict == "unknown"
+    note = next(n for n in r.notes if "not compared" in n)
+    assert "seg|a" in note and "seg2" in note
+
+
+def test_note_without_a_threshold_says_neither_tree_has_a_resolved_split():
+    star = "(A,B,C,D,E,F);"
+    r = assess_congruence({"seg2": t(star), "seg6": t(star)}, collapse_support=None)
+    assert r.verdict == "unknown"
+    assert (
+        "segments seg2 and seg6 were not compared: neither tree has a resolved split, "
+        "so the pair says nothing about congruence"
+    ) in r.notes
 
 
 def test_pair_with_no_split_left_shows_no_distance():
@@ -70,20 +95,25 @@ def test_normalised_rf_signature_and_value_unchanged():
 # --- pairs with a split left in each tree: same as on main ------------------
 
 
-def test_congruent_pair_unchanged():
-    r = _pair(CONGRUENT, CONGRUENT, collapse_support=None)
+def test_congruent_pair_unchanged(topologies):
+    r = _pair(topologies["congruent"], topologies["congruent"], collapse_support=None)
     assert (r.verdict, r.max_rf, r.mean_rf, r.concatenate) == ("congruent", 0.0, 0.0, True)
     assert r.pairwise_rf == {"seg2|seg6": 0.0}
 
 
-def test_mixed_pair_unchanged():
-    r = _pair(CONGRUENT, ONE_MOVED, collapse_support=None, decoupled_min_rf=0.6)
+def test_mixed_pair_unchanged(topologies):
+    r = _pair(
+        topologies["congruent"],
+        topologies["one_moved"],
+        collapse_support=None,
+        decoupled_min_rf=0.6,
+    )
     assert (r.verdict, r.max_rf, r.concatenate) == ("mixed", 0.4444, False)
     assert r.pairwise_rf == {"seg2|seg6": 0.4444}
 
 
-def test_decoupled_pair_unchanged():
-    r = _pair(CONGRUENT, SWAPPED, collapse_support=None)
+def test_decoupled_pair_unchanged(topologies):
+    r = _pair(topologies["congruent"], topologies["swapped"], collapse_support=None)
     assert (r.verdict, r.max_rf, r.concatenate) == ("decoupled", 1.0, False)
     assert r.pairwise_rf == {"seg2|seg6": 1.0}
 
@@ -160,7 +190,8 @@ def test_congruence_gate_report_does_not_crash_on_a_pair_with_no_value(tmp_path:
             str(md),
         ]
     )
-    assert rc in (0, 1)
+    # Without --require-concatenation the gate exits 0 whatever the verdict.
+    assert rc == 0
     data = json.loads(out.read_text())
     assert data["verdict"] == "unknown"
     assert data["max_rf"] is None and data["pairwise_rf"] == {}

@@ -26,8 +26,11 @@ changed number are in `docs/DECISIONS.md`.
   threshold, and with two segments the verdict is `unknown` (concatenation off).
   A build of weakly supported segments that read `congruent` before may now read
   `unknown`; look again at any concatenation that rested on such a verdict.
-  `mean_rf` and `max_rf` in `congruence.json` are null when no pair was compared
-  (DR-024, home#581).
+  `mean_rf` and `max_rf` in `congruence.json` are null when no pair of trees had
+  a split to compare; the fewer-than-four-taxa and one-segment results still
+  report 0.0. Two trees with no resolved split are also not compared when
+  collapsing is off. Parts of this wait for the owner (DR-024, home#581,
+  home#585).
 * `beast xml` refuses an `interval` config whose tips have no usable date
   uncertainty: no `--metadata`, no `date_uncertainty_years` column, or only
   empty or zero values on tips that are not day-precision. It exits 1 before

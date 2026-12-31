@@ -1108,8 +1108,8 @@ and the `tree clades` `--min-support` are one threshold each, not one per measur
   `collapse_support` is set and a tree has such a label. It changes no verdict,
   RF value or exit code. A tree with no internal labels gets no note.
 - When every split of both trees is collapsed, `normalised_rf` returns 0.0 and
-  the verdict is `congruent`. That is true today for plain UFboot labels too and
-  is left as it is, for the owner to decide. (Settled in DR-024: the pair is
+  the verdict was `congruent` (until DR-024). That was true for plain UFboot
+  labels too and was left as it was, for the owner to decide. (Settled in DR-024: the pair is
   not compared and reads `unknown`.)
 
 ### Effect on results
@@ -1263,12 +1263,26 @@ pair says nothing about congruence. For two segments the verdict is `unknown`
 and concatenation is off. No new verdict. `unknown` is what the check already
 returns when fewer than four taxa are shared by every segment.
 
-`mean_rf` and `max_rf` are `None` when no pair was compared (they were 0.0).
-They are numbers whenever at least one pair was compared. The congruence report
-shows "not compared" for them. A pair where one tree keeps splits and the other
-keeps none is still compared and gets RF 1.0. `normalised_rf` still returns 0.0
-for two trees with no split; only `assess_congruence` treats that case as not
-compared.
+`mean_rf` and `max_rf` are `None` when every pair of trees had no split to
+compare (they were 0.0). They are numbers whenever at least one pair was
+compared. The fewer-than-four-shared-taxa result (`unknown`) and the
+one-segment result (`congruent`, concatenate true) compare nothing and still
+carry 0.0. The congruence report shows "not compared" for a `None`. A pair where
+one tree keeps splits and the other keeps none is still compared and gets RF
+1.0. `normalised_rf` still returns 0.0 for two trees with no split; only
+`assess_congruence` treats that case as not compared. A pair of trees with no
+resolved split at all is also not compared when collapsing is off; the note
+then says neither tree has a resolved split.
+
+### Why
+
+Robinson-Foulds is a count of split differences divided by the number of
+splits. With no split on either side there is nothing to count, and 0.0 was the
+answer to 0/0, read as perfect agreement. Short, weakly supported segments are
+the usual cause, and they are the segments where agreement is least known, so
+the check must not report them as agreeing. `unknown` is the verdict the check
+already uses when it cannot compare, and it already switches concatenation off,
+so no reader of the verdict needs to learn a new value.
 
 ### Reading taken for more than two segments
 
@@ -1300,8 +1314,24 @@ This also settles the last bullet of DR-019, which left the case to the owner.
 
 ### How to revisit
 
-Lower `segments.collapse_support` (or set it negative to turn collapsing off) to
-leave splits to compare, or improve support by lengthening the segments. To
+Lowering `segments.collapse_support` (or setting it negative to turn collapsing
+off) helps a pair whose splits were collapsed. It cannot help a tree with no
+resolved split at all; that needs better data, such as longer segments. To
 change the verdict, the place is the `max_rf is None` branch and the
 `not_compared` branch in `assess_congruence`. Rerun `gates congruence` on past
 builds of short segments to see which ones move.
+
+### Waiting for the owner (home#585)
+
+These are the builder's readings, not rulings, and the owner has not confirmed
+them (batyanight/home#585):
+
+1. `mean_rf` and `max_rf` are `None` for this case only; the other `unknown`
+   results still carry 0.0.
+2. A pair that was not compared is left out of `pairwise_rf`.
+3. A pair of fully unresolved trees with collapsing off is also not compared.
+4. The rule for more than two segments above. At the default thresholds, when
+   some pairs are compared and some are not, the verdict is `decoupled`, because
+   a tree with no split against a tree with splits is RF 1.0. The "compared
+   pairs read congruent, so `unknown`" branch is reached only at extreme
+   thresholds.
