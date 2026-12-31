@@ -64,7 +64,7 @@ Column meaning. Required: "V" validate() enforces it, "S" the Snakefile indexes 
 | Key | Type | Default | Effect |
 |---|---|---|---|
 | `virus.segmented` | bool | false | Turns on the segment checks in validate() (config.py:176-207), the congruence gate (Snakefile:123-125) and the isolate key. Only meaningful with `loci`. |
-| `virus.reassortment_expected` | bool | false | Read by no code since the concatenate check was dropped (DR-016, home#372, 2026-12-16). btv.yaml still sets it. |
+| `virus.reassortment_expected` | | | Removed 2026-12-30 (DR-016, home#586). Read by no code since the concatenate check was dropped (home#372, 2026-12-16). A config that still sets it is ignored without a message. |
 | `virus.expected_rate_range` | `[lo, hi]` | none | Read at preflight.py:247 and applied at :269, only when `beast.clock_rate_prior` is non-null (a null prior returns early at :258). A prior outside the range is a warning, not an error. |
 
 ### fetch
@@ -218,7 +218,7 @@ The section is optional only by being absent. `cfg.get("temporal_signal", {})` (
 | `min_span_years` | float | 5.0 | any | gates.py:188, fallback :192 |
 | `permutations` | int | 1000 | any | gates.py:186, fallback :192 |
 | `on_fail` | string | `stop` | stop, warn, or absent. An explicit `on_fail: null` passes validation (config.py:494) but is a gate bypass: Snakefile:169 uses `.get("on_fail", "stop")`, which returns `None` for an explicit null, and the filter at :170-171 then treats a failing locus as passing, with no warning. Only an absent key gives `stop`. | config.py:494; Snakefile:169 |
-| `max_concentration`, `on_weak` | | | not read | Defect list A. `max_concentration` is unread, but temporal.py hardcodes 0.75 (temporal.py:236, :261): a concentration above 0.75 adds a note and downgrades the verdict from pass to weak, whatever the config says. | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.**
+| `max_concentration`, `on_weak` | | | not read | Defect list A. `max_concentration` is unread, but temporal.py hardcodes 0.75 (temporal.py:239, :264): a concentration above 0.75 adds a note and downgrades the verdict from pass to weak, whatever the config says. | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.**
 
 `on_fail: warn` sends a dataset with no demonstrated clock signal to BEAST. The filter is at Snakefile:170-171; config.py:496-501 is its warning. Snakefile:174-180 is the message printed when the gate blocks (the `stop` case).
 
@@ -373,7 +373,7 @@ A config built from the template cannot express these, and the template cannot b
 | Key | Reader |
 |---|---|
 | `virus.segmented` | config.py:156; Snakefile:123 |
-| `virus.reassortment_expected` | never read since 2026-12-16 (check removed) |
+| `virus.reassortment_expected` | never read since 2026-12-16 (check removed); the key was removed 2026-12-30 (DR-016, home#586) |
 | `virus.expected_rate_range` | preflight.py:247 |
 | `loci` (the whole list form) and `analyse`, `segment`, per-locus `aliases`, `clock_rate_prior`, `clock_rate_source`, `imprecise_date_policy` | config.py:159-258; curate.py:150; beastxml.py:37-40 |
 | `hosts.dta_states` | config.py:340, :400; beast.py:1009; auspice.py:365; gates.py:964 (traitsignal.py:68 and :261 are a docstring and an error message, not reads) |

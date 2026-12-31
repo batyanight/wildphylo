@@ -131,7 +131,7 @@ virus:
   genome: ssRNA+
   segmented: false
   recombination_expected: false
-  reassortment_expected: false
+  # reassortment_expected was removed under DR-016 on 2026-12-30: no code read it
   expected_rate_range: [1.0e-5, 1.0e-3]  # VERIFY; EEEV is described as slow
 
 fetch:
@@ -278,7 +278,8 @@ reviewer knows they were considered):
 Sampling bias is the honest limitation to state up front rather than discover:
 EEEV sequence totals are in the hundreds, not thousands, and sampling is
 concentrated where surveillance programmes are funded. Phylogeographic inference
-on that is sensitive to sampling design. `temporal_signal.max_concentration`
+on that is sensitive to sampling design. The temporal-signal concentration check
+(a constant, 0.75, in `temporal.py`; the key `temporal_signal.max_concentration` was removed under DR-016)
 exists to flag it; report it as a result rather than a caveat.
 
 ## 9. Open questions, resolved 2026-11-23

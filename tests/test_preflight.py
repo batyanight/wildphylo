@@ -290,7 +290,6 @@ def seg_cfg(**over):
         "name": "BTV",
         "virus": {
             "segmented": True,
-            "reassortment_expected": True,
             "expected_rate_range": [1e-5, 1e-2],
         },
         "fetch": {"taxid": 40051},

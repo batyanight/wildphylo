@@ -317,3 +317,38 @@ def test_precision_joins_on_the_isolate_key_for_a_multi_locus_build(tmp_path):
         ]
     )
     assert json.loads(out.read_text())["precision_counts"] == {"month": 6}
+
+
+# --- the concentration threshold (wildphylo#15, home#586) --------------------
+
+
+def _concentrated(k, n=100):
+    """k tips in one 10-year window (2010 to 2019); the rest are far earlier and apart."""
+    dates = [2010 + i * 0.09 for i in range(k)] + [1960 + j * 0.3 for j in range(n - k)]
+    d0 = min(dates)
+    return dates, [(d - d0) * 8.5e-4 + 0.001 for d in dates]
+
+
+@pytest.mark.parametrize(
+    ("k", "verdict", "flagged"),
+    [(74, "pass", False), (75, "pass", False), (76, "weak", True)],
+)
+def test_concentration_threshold_is_exclusive_at_three_quarters(k, verdict, flagged):
+    """Expected values were taken from the code before the constant was introduced."""
+    dates, dist = _concentrated(k)
+    rep = assess(dates, dist, n_perm=200)
+    assert rep.concentration == pytest.approx(max(k, 100 - k) / 100)
+    assert rep.verdict == verdict
+    assert any("10-year window" in n for n in rep.notes) is flagged
+
+
+@pytest.mark.parametrize(("limit", "weak"), [(0.5, True), (0.99, False)])
+def test_note_and_verdict_use_one_threshold(monkeypatch, limit, weak):
+    """Patching the constant moves the note and the verdict together."""
+    from wildphylo import temporal
+
+    monkeypatch.setattr(temporal, "_CONCENTRATION_WEAK_ABOVE", limit)
+    dates, dist = _concentrated(60)  # concentration 0.60
+    rep = assess(dates, dist, n_perm=200)
+    assert (rep.verdict == "weak") is weak
+    assert any("10-year window" in n for n in rep.notes) is weak

@@ -82,7 +82,7 @@ it anywhere else.
 - **ML tree** — the IQ-TREE maximum-likelihood tree.
 - **root-to-tip (RTT)** — regression of tip divergence on date; its slope is the measured clock rate.
 - **temporal signal** — whether dates explain divergence: RTT R², date-shuffling permutation p, span and concentration.
-- **concentration** — the largest fraction of tips falling in any 10-year window (`temporal_signal.max_concentration` is its limit). A high value means the dates come from few sampling periods, which DR-012 reads as a surveillance-design result.
+- **concentration** — the largest fraction of tips falling in any 10-year window (the check reads a build as weak above 0.75, a constant in the code that is not configurable; the key `temporal_signal.max_concentration` was removed under DR-016). A high value means the dates come from few sampling periods, which DR-012 reads as a surveillance-design result.
 - **date shuffling** — permuting dates across tips to get a null RTT distribution. Not the DRT.
 - **congruence** — agreement between per-segment tree topologies; the congruence gate refuses concatenation when they disagree.
 - **reassortant** — a taxon whose segments have different histories; excluded from trait analysis.
