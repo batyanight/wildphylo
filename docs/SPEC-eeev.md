@@ -278,7 +278,7 @@ reviewer knows they were considered):
 Sampling bias is the honest limitation to state up front rather than discover:
 EEEV sequence totals are in the hundreds, not thousands, and sampling is
 concentrated where surveillance programmes are funded. Phylogeographic inference
-on that is sensitive to sampling design. the temporal-signal concentration check
+on that is sensitive to sampling design. The temporal-signal concentration check
 (a constant, 0.75, in `temporal.py`; the key `temporal_signal.max_concentration` was removed under DR-016)
 exists to flag it; report it as a result rather than a caveat.
 
