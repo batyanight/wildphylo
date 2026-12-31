@@ -998,6 +998,62 @@ proves too noisy, run the gate with `--exit-zero` in the `publish` rule (option 
 in home#535); the record is still written. Requesting the comparison for a
 partial build is a change to `select_targets` and to `rule publish`'s input.
 
+## DR-019 — A combined SH-aLRT/UFboot label supports a node with its UFboot value
+
+When IQ-TREE is given both `tree.alrt` and `tree.ufboot` it writes one label per
+internal node, "<SH-aLRT>/<UFboot>". Bio.Phylo keeps that string in
+`clade.name` and leaves `clade.confidence` empty, so `segments.splits` and
+`stages.tree.clade_support` read no support from it. `collapse_support` never
+fired, the congruence report still said weak splits were ignored, and the
+`tree clades` support columns were empty.
+
+### What is decided
+
+For a combined label the UFboot value (the second number) is the node's support.
+It is the value `collapse_support` compares and the value `clade_support`
+reports for a clade's stem and its internal minimum. A plain numeric label is
+read as before. A label that is neither a number nor "number/number" (a real
+clade name) gives no support and does not raise. One private helper,
+`segments._node_support`, does the read for both callers. The "splits with
+support below X were ignored" note is written only when at least one split was
+collapsed.
+
+### Why UFboot
+
+When both measures are on, the combined support label has two numbers and one
+threshold has to pick one. UFboot is the one chosen: it is the measure the
+pipeline's `tree.ufboot` setting asks IQ-TREE for, and `segments.collapse_support`
+and the `tree clades` `--min-support` are one threshold each, not one per measure.
+
+### What was not done, and what is unchanged
+
+- SH-aLRT is not thresholded. Requiring both measures to pass would need a second
+  threshold, a config key and a CLI option, which is a separate decision.
+- The threshold is still a single number compared with whatever the single
+  support value is. With `tree.alrt` set and `tree.ufboot` 0, IQ-TREE writes one
+  number, which is SH-aLRT, and it is compared with the same threshold as before
+  this change. Nothing here makes the threshold scale-aware.
+- A label that cannot be read as support (three values, a clade name) still
+  collapses nothing. `assess_congruence` now adds a note naming the tree when
+  `collapse_support` is set and a tree has such a label. It changes no verdict,
+  RF value or exit code. A tree with no internal labels gets no note.
+- When every split of both trees is collapsed, `normalised_rf` returns 0.0 and
+  the verdict is `congruent`. That is true today for plain UFboot labels too and
+  is left as it is, for the owner to decide.
+
+### Effect on results
+
+Results change for trees with combined labels: splits below the threshold are
+now collapsed, so a congruence verdict or `max_rf` can differ from earlier runs
+on the same trees, and `tree clades` now reports support. Results for trees
+with single-number labels are unchanged.
+
+### How to revisit
+
+Thresholding SH-aLRT as well is a change to `_node_support` plus a second
+threshold in config. Rerun the congruence step on existing builds that used both
+measures to see whether a verdict moves.
+
 ## DR-020 — An interval config whose metadata gives no tip any date uncertainty is refused
 
 **Status:** accepted

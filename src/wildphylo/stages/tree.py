@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from wildphylo.cli import step
 from wildphylo.preflight import check_expected_lineages
+from wildphylo.segments import _node_support
 from wildphylo.stepargs import UsageError, add_build_dir_arguments, fail, resolve
 from wildphylo.temporal import assess
 
@@ -48,15 +49,11 @@ def clade_support(clade: Any) -> tuple[float | None, float | None]:
 
     Returns (None, None) when the tree carries no support values: a tree built
     without bootstraps is not a tree with zero support, and conflating the two
-    would flag every clade on such a tree as suspect.
+    would flag every clade on such a tree as suspect. For a combined support label
+    ("SH-aLRT/UFboot") the UFboot value is the support (DR-019).
     """
-
-    def conf(node: Any) -> float | None:
-        c = getattr(node, "confidence", None)
-        return None if c is None else float(c)
-
-    stem = conf(clade)
-    inner = [v for v in (conf(n) for n in clade.get_nonterminals()) if v is not None]
+    stem = _node_support(clade)
+    inner = [v for v in (_node_support(n) for n in clade.get_nonterminals()) if v is not None]
     return stem, (min(inner) if inner else None)
 
 

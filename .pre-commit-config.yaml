@@ -1,0 +1,35 @@
+# Commit-time checks, modelled on nextstrain/ebola's .pre-commit-config.yaml.
+# Install once per clone with `pre-commit install`; CI runs the same hooks.
+# Data files and build outputs are excluded.
+default_language_version:
+  python: python3
+exclude: '\.(tsv|fasta|gb)$|^builds/|^shared/vendored/'
+repos:
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.10.0.1
+    hooks:
+      - id: shellcheck
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.9
+    hooks:
+      - id: actionlint
+        entry: env SHELLCHECK_OPTS='--exclude=SC2027' actionlint
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-ast
+      - id: check-case-conflict
+      - id: check-executables-have-shebangs
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-symlinks
+      - id: check-toml
+      - id: check-yaml
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    # Inside the ruff range in pyproject.toml (>=0.16,<0.17), which CI installs; settings are there too.
+    rev: v0.16.9
+    hooks:
+      - id: ruff-check
+        files: ^(src|tests)/
+      - id: ruff-format
+        files: ^(src|tests)/

@@ -55,6 +55,23 @@ repository, not here (DR-011). `config/pathogen/` keeps only `_template.yaml`,
 that have no repository yet. Configs the tests need as realistic fixtures go in
 `tests/fixtures/configs/`.
 
+## Pre-commit hooks
+
+`.pre-commit-config.yaml` holds the commit-time checks, modelled on the
+Nextstrain pathogen repositories: shellcheck, actionlint, YAML, JSON and TOML
+syntax, merge-conflict markers and ruff. Data files (`.tsv`, `.fasta`, `.gb`)
+and `builds/` are excluded. After cloning, install the hooks once:
+
+```bash
+pip install pre-commit
+pre-commit install
+pre-commit run --all-files    # optional: check the whole tree now
+```
+
+CI runs `pre-commit run --all-files` as its own job, so a hook failure blocks
+the merge. Update the pinned revs with `pre-commit autoupdate`, but keep the
+ruff hook inside the range in `pyproject.toml` so the hook and CI agree.
+
 ## Testing and linting
 
 Every behavioural change needs a test. Steps are tested in-process through
@@ -92,6 +109,33 @@ added, renamed or removed, changed defaults and thresholds, new or removed
 outputs, and changes to the command line. An internal refactor with no visible
 effect needs no entry. The reasoning behind a changed number still goes in
 `docs/DECISIONS.md`; the changelog entry says what changed and points there.
+
+## Releases
+
+wildphylo is a tool that pathogen repositories pin by version, so every tag
+gets a published GitHub release with its changelog section as the notes. A
+release is one pull request and three commands:
+
+1. In a pull request, write the new version in `pyproject.toml`,
+   `src/wildphylo/__init__.py` and `CITATION.cff` (with `date-released`). A
+   test fails if the three disagree. In `CHANGELOG.md`, rename `## Unreleased`
+   to `## vX.Y.Z (YYYY-MM-DD)` and add an empty `## Unreleased` above it.
+2. After the merge, tag the merge commit and push the tag:
+
+   ```bash
+   git tag -a vX.Y.Z -m "wildphylo X.Y.Z"
+   git push origin vX.Y.Z
+   ```
+
+3. Publish the release with that version's changelog section as its notes:
+
+   ```bash
+   awk '/^## vX\.Y\.Z /{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+   gh release create vX.Y.Z --verify-tag --title vX.Y.Z --notes-file notes.md
+   ```
+
+`gh release list` should then show one release per tag. Uploading the package
+to PyPI is a separate step done by hand; no workflow does it.
 
 ## Scientific changes
 

@@ -22,6 +22,7 @@ changed number are in `docs/DECISIONS.md`.
   writing any file and names the input and the fix (DR-020). A hand run of
   `beast xml` with `--aln` and no `--metadata` under the interval policy now
   exits 1. It used to write fixed tip dates with a NOTE and exit 0. A build of only day-precision tips still passes.
+* Branch support is read from IQ-TREE's combined support labels (`SH-aLRT/UFboot`) (written when both `tree.alrt` and `tree.ufboot` are set) as the UFboot value. Before, `segments.collapse_support` never fired on such a tree and `tree clades` left the support columns empty. Congruence verdicts and clade support flags can change for trees with combined labels. The "splits with support below X were ignored" note is now written only when a split was collapsed A tree whose support labels cannot be read (three values, clade names) now gets a congruence note saying so when `segments.collapse_support` is set; no verdict or RF value changes (home#526; DR-019).
 * `rule all` requests the build comparison (`build_comparison.md`) for a
   single-locus config, so a default run compares the rebuild with the previous
   build. It is not requested when a locus is blocked by `on_fail: stop` (the

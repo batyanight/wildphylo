@@ -79,7 +79,7 @@ jobs:
           snakemake -s src/wildphylo/workflow/Snakefile \
             --configfile config/pathogen/${{ matrix.pathogen }}.yaml \
             --cores 4 \
-            builds/${{ matrix.pathogen }}/$(date +%Y%m%d)/temporal/temporal_signal.json
+            "builds/${{ matrix.pathogen }}/$(date +%Y%m%d)/temporal/temporal_signal.json"
 
       - name: Compare against the previous build
         shell: bash -el {0}
