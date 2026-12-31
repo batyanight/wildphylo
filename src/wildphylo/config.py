@@ -128,6 +128,18 @@ def resolve_path(cfg: dict[str, Any], value: str | Path) -> Path:
     return p
 
 
+def _date_policy_error(key: str, policy: Any) -> str | None:
+    """The error for an imprecise-date policy the pipeline cannot honour, or None (DR-022)."""
+    if policy == "exclude":
+        return (
+            f"{key} is 'exclude', but nothing implements it yet: no tip is excluded and "
+            "it would behave as midpoint. Use midpoint or interval"
+        )
+    if policy not in {"midpoint", "interval"}:
+        return f"{key} must be midpoint|interval, got {policy!r}"
+    return None
+
+
 def validate(cfg: dict[str, Any]) -> tuple[list[str], list[str]]:
     """Return (errors, warnings). Errors block the run; warnings do not."""
     errors: list[str] = []
@@ -191,10 +203,9 @@ def validate(cfg: dict[str, Any]) -> tuple[list[str], list[str]]:
     if isinstance(min_year, int) and min_year >= max_year:
         errors.append(f"dates.min_year ({min_year}) >= max_year ({max_year})")
     policy = d.get("imprecise_date_policy", "midpoint")
-    if policy not in {"midpoint", "interval", "exclude"}:
-        errors.append(
-            f"dates.imprecise_date_policy must be midpoint|interval|exclude, got {policy!r}"
-        )
+    policy_error = _date_policy_error("dates.imprecise_date_policy", policy)
+    if policy_error:
+        errors.append(policy_error)
 
     # --- tree ---
     fast = cfg["tree"].get("fast", False)
@@ -274,11 +285,13 @@ def validate(cfg: dict[str, Any]) -> tuple[list[str], list[str]]:
                         f"loci[{entry.get('name')}] sets a clock prior with no clock_rate_source"
                     )
             pol = entry.get("imprecise_date_policy")
-            if pol and pol not in {"midpoint", "interval", "exclude"}:
-                errors.append(
-                    f"loci[{entry.get('name')}].imprecise_date_policy must be "
-                    f"midpoint|interval|exclude, got {pol!r}"
-                )
+            policy_error = (
+                _date_policy_error(f"loci[{entry.get('name')}].imprecise_date_policy", pol)
+                if pol
+                else None
+            )
+            if policy_error:
+                errors.append(policy_error)
 
         vp = cfg.get("hosts", {}).get("vector_policy")
         if vp and vp not in {"exclude", "state", "annotate"}:

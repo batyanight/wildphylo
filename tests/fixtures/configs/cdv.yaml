@@ -77,7 +77,7 @@ dates:
   max_year: null          # null = current year + 1
   # Year-only dates are the majority here. 'interval' samples the tip date
   # within its uncertainty window rather than fixing it at the midpoint.
-  imprecise_date_policy: interval   # midpoint | interval | exclude
+  imprecise_date_policy: interval   # midpoint | interval
 
 # --- host normalisation -----------------------------------------------------
 hosts:

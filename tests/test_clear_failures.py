@@ -120,6 +120,45 @@ def test_unset_coordinate_reference_accession_warning_says_what_happens():
     assert "alignment columns" not in msg, msg
 
 
+# --- imprecise_date_policy: exclude (DR-022) --------------------------------
+
+
+def test_exclude_date_policy_is_an_error_naming_the_working_values():
+    cfg = _cfg()
+    cfg["dates"]["imprecise_date_policy"] = "exclude"
+    errors, _ = cfgmod.validate(cfg)
+    msg = next(e for e in errors if "imprecise_date_policy" in e)
+    assert "exclude" in msg
+    assert "nothing implements it yet" in msg
+    assert "midpoint" in msg
+    assert "interval" in msg
+
+
+def test_exclude_per_locus_date_policy_is_an_error_naming_the_working_values():
+    cfg = yaml.safe_load((ROOT / "config/pathogen/btv.yaml").read_text())
+    cfg["loci"][0]["imprecise_date_policy"] = "exclude"
+    errors, _ = cfgmod.validate(cfg)
+    msg = next(e for e in errors if "loci[" in e and "imprecise_date_policy" in e)
+    assert "nothing implements it yet" in msg
+    assert "midpoint" in msg
+    assert "interval" in msg
+
+
+@pytest.mark.parametrize("policy", ["midpoint", "interval"])
+def test_working_date_policies_still_validate(policy):
+    cfg = _cfg()
+    cfg["dates"]["imprecise_date_policy"] = policy
+    errors, _ = cfgmod.validate(cfg)
+    assert not any("imprecise_date_policy" in e for e in errors), errors
+
+
+def test_an_unknown_date_policy_still_names_the_working_values():
+    cfg = _cfg()
+    cfg["dates"]["imprecise_date_policy"] = "median"
+    errors, _ = cfgmod.validate(cfg)
+    assert any("must be midpoint|interval" in e and "'median'" in e for e in errors), errors
+
+
 # --- keys nothing reads, removed under DR-016 (2026-12-30) -------------------
 
 

@@ -71,7 +71,7 @@ it anywhere else.
 
 - **collection date** — the sampling date parsed from the record.
 - **imprecise date** — a collection date given to year or month only.
-- **date policy** — how imprecise dates are handled: `midpoint`, `interval` or `exclude`. The config key is `dates.imprecise_date_policy` (default `midpoint`), and a `loci[].imprecise_date_policy` overrides it for that locus; `wildphylo.datepolicy` chooses between midpoint and interval from the data, and the config value is what runs.
+- **date policy** — how imprecise dates are handled: `midpoint` or `interval` (`exclude` is refused until something implements it, DR-022). The config key is `dates.imprecise_date_policy` (default `midpoint`), and a `loci[].imprecise_date_policy` overrides it for that locus; `wildphylo.datepolicy` chooses between midpoint and interval from the data, and the config value is what runs.
 - **date interval** — the (earliest, latest) bounds of an imprecise date, sampled in BEAST under the `interval` policy.
 - **most recent sample** — the latest collection date; sets the time axis origin.
 

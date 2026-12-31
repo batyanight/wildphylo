@@ -1242,3 +1242,44 @@ acknowledgement, so no build goes out without one.
 
 If a pathogen's text grows past a few paragraphs, a file option can be added
 then. No shipped config sets the key.
+
+
+---
+
+## DR-022 — `imprecise_date_policy: exclude` is refused until something implements it
+
+**Status:** accepted
+**Applies to:** `dates.imprecise_date_policy`, `loci[].imprecise_date_policy`, `wildphylo config validate`
+**Decided by:** owner's ruling, home#582, 2026-12-30; `_date_policy_error` in `wildphylo/config.py`, tested in `tests/test_clear_failures.py`
+
+### Decision
+
+Decided 2026-12-30, owner's ruling, home#582. `config validate` reports
+`imprecise_date_policy: exclude` as an error, in the top-level `dates` section
+and in a `loci` entry. The message says nothing implements it yet and names the
+two values that work, `midpoint` and `interval`. Any other unknown value is
+still an error that lists those two.
+
+### Why
+
+The validator accepted `exclude`, but no step drops a tip for an imprecise date,
+so a config that set it ran as `midpoint` with no message. A choice the owner
+made on purpose was not the one the build used. No shipped config sets it, so no
+shipped build changes.
+
+### Not done
+
+- Implementing exclusion. It is a modelling choice with its own cost (the
+  imprecise tips are often the oldest ones, so dropping them can remove the
+  temporal span; see the `exclude` note in `datepolicy.py`) and nobody has asked
+  for it for a pathogen.
+- Keeping the value and warning. A warning is easy to miss in a long dry-run
+  log, and the run would still use the wrong policy.
+
+### How to revisit
+
+When a pathogen needs exclusion, implement it where `interval` is acted on
+(`beastxml.py`, `stages/beast.py`), with a test that a tip is dropped, then
+allow the value in `_date_policy_error`, in the template comment and in
+`SPEC-config.md`. The date-policy recommendation in `datepolicy.py` can still
+name `exclude`; it is advice and does not change a config.

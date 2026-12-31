@@ -30,6 +30,12 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
+* `dates.imprecise_date_policy: exclude`, and the same value in
+  `loci[].imprecise_date_policy`, is a validation error. Nothing excluded any
+  tip, so a config that set it ran as `midpoint`. The message says nothing
+  implements it yet and names the two values that work, `midpoint` and
+  `interval`. The unknown-value message now lists those two (wildphylo#15,
+  "Checks that cannot fire"; DR-022).
 * `wildphylo auspice entropy` uses `locus.coordinate_reference.accession` (or
   the `loci` entry named by `--locus`) as the coordinate reference when a
   sequence with that accession, with or without its version, is in the

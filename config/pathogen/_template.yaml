@@ -58,7 +58,7 @@ dates:
   # dragging the whole calibration.
   min_year: 1950
   max_year: null
-  imprecise_date_policy: interval   # midpoint | interval | exclude
+  imprecise_date_policy: interval   # midpoint | interval (exclude is refused: nothing implements it, DR-022)
 
 # --- segments (segmented pathogens only; delete for a single-locus taxon) ---
 # segments:

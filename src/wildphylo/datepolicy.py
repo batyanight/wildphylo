@@ -74,7 +74,7 @@ from typing import Any
 
 @dataclass
 class DatePolicyRecommendation:
-    policy: str  # midpoint | interval | exclude
+    policy: str  # midpoint | interval | exclude (advice only; the config refuses exclude, DR-022)
     confidence: str  # strong | moderate | marginal
     n_total: int = 0
     n_imprecise: int = 0

@@ -112,7 +112,7 @@ Keys that `validate()` checks only on an entry of `loci`. The code also reads `s
 | `segment` | string | none | matched against the record's segment qualifier | curate.py:150 |
 | `clock_rate_prior` | float | falls back to `beast.clock_rate_prior` | in [1e-9, 1e-1] (checked on `loci` only) | config.py:211-224; beastxml.py:37-40 |
 | `clock_rate_source` | string | none | any | config.py:225; beastxml.py:40 |
-| `imprecise_date_policy` | string | falls back to `dates.imprecise_date_policy` | midpoint, interval, exclude. Only `interval` is acted on; see the dates section. | config.py:229-234; beast.py:1132 |
+| `imprecise_date_policy` | string | falls back to `dates.imprecise_date_policy` | midpoint, interval. `exclude` is an error (DR-022). Only `interval` is acted on; see the dates section. | config.py:229-234; beast.py:1132 |
 
 `whole_genome`. DR-013 (accepted) declares `locus.whole_genome: true`: `aliases` is then not required, extraction looks for no named feature, and records are filtered on nucleotide completeness against `coordinate_reference`. No such key is read anywhere in `src/wildphylo` or `tests` (grep). Today `locus.aliases` is required unconditionally (config.py:269), so a whole-genome config that follows DR-013 fails validation. The decision is recorded and the implementation is not. Until it is, a whole-genome build has to supply aliases it does not need, which is the misstatement DR-013 was written to avoid.
 
@@ -122,9 +122,9 @@ Keys that `validate()` checks only on an entry of `loci`. The code also reads `s
 |---|---|---|---|---|---|
 | `dates.min_year` | int | V | none | int, less than `max_year`; below 1800 warns | config.py:127-137; curate.py:374 |
 | `dates.max_year` | int or null | no | current year plus 1 | int | config.py:128; dates.py:108-109 (called from curate.py:375, 388) |
-| `dates.imprecise_date_policy` | string | no | `midpoint` | midpoint, interval, exclude | config.py:138-142; beast.py:1133; preflight.py:330 |
+| `dates.imprecise_date_policy` | string | no | `midpoint` | midpoint, interval; `exclude` is a validation error (DR-022) | config.py:138-142; beast.py:1133; preflight.py:330 |
 
-`exclude` is accepted by validate() (config.py:139, :230) but nothing excludes tips. Only `interval` changes behaviour (beastxml.py:200, beast.py:1233). Any other value, `exclude` included, behaves as `midpoint`. Under `interval`, `beast xml` exits 1 before writing any file when a tip would get a fixed date although it is not day-precise (DR-020): no or unreadable metadata, or a tip missing from it, or a tip that is not day-precision with blank or zero `date_uncertainty_years`. The date-randomisation replicates always use `date_policy="midpoint"` (beast.py:1080) whatever this key says, so when the real chain uses `interval` the date-randomisation test runs a different model.
+`exclude` is refused by validate(), at the top level and per locus, since 2026-12-30 (DR-022): nothing excludes tips, so it behaved as `midpoint`. The error names `midpoint` and `interval`. Only `interval` changes behaviour (beastxml.py:200, beast.py:1233). Under `interval`, `beast xml` exits 1 before writing any file when a tip would get a fixed date although it is not day-precise (DR-020): no or unreadable metadata, or a tip missing from it, or a tip that is not day-precision with blank or zero `date_uncertainty_years`. The date-randomisation replicates always use `date_policy="midpoint"` (beast.py:1080) whatever this key says, so when the real chain uses `interval` the date-randomisation test runs a different model.
 
 Defect: the template sets `imprecise_date_policy: interval` (template line 61); the code default is `midpoint`. Omitting the key changes how every tip date is treated.
 
@@ -348,7 +348,7 @@ Each is shown in `config/pathogen/_template.yaml` as a live setting. A user who 
 | `nextstrain.update.schedule` | 183 | |
 | `nextstrain.update.keep_builds` | 184 | |
 
-That is seventeen keys. The audit summary said about 14; its own itemised list has seventeen, and this table follows the list. Two further keys are read only by validate() and change nothing: `hosts.vector_policy` and the `exclude` value of `imprecise_date_policy` (see below and the dates section).
+That is seventeen keys. The audit summary said about 14; its own itemised list has seventeen, and this table follows the list. Two further keys are read only by validate() and change nothing: `hosts.vector_policy` (the `exclude` value of `imprecise_date_policy` is now an error, DR-022; see the dates section).
 
 Keys read only by validate() and by nothing downstream:
 
@@ -433,7 +433,7 @@ Mechanics. `validate()` returns `(errors, warnings)`, both lists of strings (con
 9. A trait name omitted from a config with the trait enabled. Stages disagree on `host` and `host_group` (see the defect under `beast.discrete_trait`).
 10. A DRT chain length believed to be short. It is not applied (see the defect under `beast.date_randomisation`).
 11. `temporal_signal.on_fail: null`. Passes validation and lets a failing locus go on to BEAST with no warning (Snakefile:169-171). A gate bypass.
-12. `hosts.vector_policy` and `imprecise_date_policy: exclude`. Validated, then ignored. (`references.assign_from` was removed 2026-12-30 under DR-016.)
+12. `hosts.vector_policy`. Validated, then ignored. (`references.assign_from` was removed 2026-12-30 under DR-016, and `imprecise_date_policy: exclude` is refused since DR-022.)
 13. A `burnin_fraction` that is not a whole percent (0.29 gives 28 in `mcc_tree`, Snakefile:520).
 14. Null sections. `hosts.wild_groups: null` and `temporal_signal: null` were crashes in validate(); both are now reported as errors. A 3-element `coordinate_reference.cds` is silently ignored (config.py:276). `dates.max_year: 0` is unset to validate() (config.py:128 uses `or`) but 0 to curate (curate.py:375, dates.py:108 tests `is None`).
 
