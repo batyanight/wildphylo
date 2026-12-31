@@ -1195,3 +1195,50 @@ fix the rows, or to set `imprecise_date_policy` to `midpoint`.
 
 The condition is `_tip_uncertainty_problem`; it runs for every interval config,
 whether or not some tips have uncertainty.
+
+## DR-021 — The Auspice description ends with an acknowledgement, set by `nextstrain.acknowledgement`
+
+**Status:** accepted
+**Applies to:** `nextstrain.acknowledgement`, `wildphylo auspice dataset`
+**Decided by:** owner's ruling, home#576, 2026-12-30; `_DEFAULT_ACKNOWLEDGEMENT` in `wildphylo/stages/auspice.py`, tested in `tests/test_auspice.py`
+
+### Decision
+
+Decided 2026-12-30, owner's ruling, home#576. Every Auspice dataset description
+ends with an acknowledgement, after the description text and the gate verdicts,
+separated from them by a blank line. The optional config key
+`nextstrain.acknowledgement` (a string) sets it. When the key is left out, or is
+empty or only whitespace, the description ends with the pipeline default: the
+text under "Acknowledgement of originating and submitting laboratories" in
+`README.md`, held once in the package as `_DEFAULT_ACKNOWLEDGEMENT`. A test
+checks that the README still contains that text, so the two cannot drift apart
+silently. A value that is not a string is a config error. A set value is used
+with its leading and trailing whitespace removed.
+
+The default is the first two paragraphs under that heading: the acknowledgement,
+and the request to cite the publications and contact the submitting
+laboratories. It is not the third, which is about the README's own model (the
+Hodcroft lab's and Nextstrain's practice) and would read wrongly inside a dataset
+description. Two paragraphs is accepted as the reading of the ruling's
+"paragraph" (2026-12-30).
+
+### Why
+
+Sources differ by pathogen. The README's data table says GenBank records carry no
+data use terms and Pathoplexus restricted-use records do, so one fixed text
+cannot state a build's terms. A pathogen config can name its own sources and
+terms in the key, and a build with no such text still carries the general
+acknowledgement, so no build goes out without one.
+
+### Not done
+
+- A file in the pathogen repo, read by the pipeline. It adds a path to resolve,
+  a missing-file case and a second place to keep in step, for a few sentences
+  that fit in the config.
+- A constant with no per-pathogen text. It cannot state the terms of a
+  restricted-use source, which the README says must be stated.
+
+### How to revisit
+
+If a pathogen's text grows past a few paragraphs, a file option can be added
+then. No shipped config sets the key.
