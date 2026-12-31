@@ -149,7 +149,7 @@ Read only when `loci` is set. In validate() the checks run only when `virus.segm
 |---|---|---|---|---|---|
 | `hosts.table` | path | V | none | a file `load_host_table` parses | config.py:310-322; curate.py:361; Snakefile:245 |
 | `hosts.wild_groups` | list of host groups | no | the CDV carnivore set (see below) | groups the table produces; others warn. `wild_groups: null` is a validation error ("hosts.wild_groups is null; give it a list or remove the key"); an empty list is a warning. Write `[]` or omit the key. | beast.py:129-141, :419-425 |
-| `hosts.reservoir_candidates` | list of host groups | no | not read | validated only (config.py:331-335) | Defect list A |
+| `hosts.reservoir_candidates` | | | removed 2026-12-30 under DR-016 | Nothing read it. A config that still sets it is ignored without a message. | |
 | `hosts.min_group_size` | int | no | 5 | any | preflight.py:194, inside `check_trait_states`, which no pipeline code calls (see below). Dead in a build. |
 | `hosts.dta_states` | mapping group to state | no | each host group is its own state | keys the table does not produce warn. A host group absent from the map is pooled into `hosts.dta_other` when that names a state; when it is null `beast xml` refuses (beast.py:1010-1027), and `gates trait-signal` prunes those tips. | config.py:340-345, :400; beast.py:1009; auspice.py:365; gates.py:964. preflight.py:161 is in the uncalled `check_trait_states`. |
 | `hosts.dta_other` | string | no | unmapped host groups become `?` (ambiguous) | any. `beast xml` and `gates trait-signal` both pool unmapped host groups into it (beast.py:1010-1027, gates.py trait_signal). | config.py:403 (the validator's printed state count only); preflight.py:162 (uncalled) |
@@ -176,7 +176,7 @@ Defect, silent: `load_vaccine_patterns` returns an empty list when the path is u
 |---|---|---|---|---|
 | `references.include_as_anchors` | bool | false | any | curate.py:216 |
 | `references.table` | path or null | none | TSV of anchors | curate.py:220-226. Read only when `include_as_anchors` is true. A missing file with the flag on is a log warning, not a validate() error. |
-| `references.assign_from` | string | none | a locus name in `loci` | config.py:237-241, `loci` configs only. validate() only, no effect downstream. |
+| `references.assign_from` | | | removed 2026-12-30 under DR-016 | Nothing read it. A config that still sets it is ignored without a message. |
 | `references.expected_lineages` | list | not read | Defect list A |
 
 With `include_as_anchors: false`, `references.table` is never opened (curate.py:216 returns `{}`). Anchors are the lineage references admitted to the alignment and tree and excluded from the clock, the subsample and the trait analysis (curate.py:205-213).
@@ -206,7 +206,7 @@ Defect: the template sets `max_gap_fraction: 0.60` (template line 103); the code
 | `tree.seed` | int | no | 20260819 | int >= 0 | config.py:35, :151-153; Snakefile:323 |
 | `tree.extra_args` | string | no | empty | any | Snakefile:324. Absent from the template. |
 | `tree.binary` | string | no | first found of `iqtree3`, `iqtree2`, `iqtree` on PATH; if none is found the `ml_tree` rule stops when it runs, with a message naming the three names and `tree.binary` (a dry run still works) | any | Snakefile:107-119. Absent from the template. |
-| `tree.method`, `tree.threads` | | | not read | Defect list A. The Snakefile hardcodes `threads: 8` (Snakefile:327). The `drt_run` rule uses `threads: 2` and BEAST seed `1{rep}` (Snakefile:540-543). |
+| `tree.method` | | | not read | Defect list A. `tree.threads` was removed 2026-12-30 under DR-016 (nothing read it; a config that still sets it is ignored without a message). The Snakefile hardcodes `threads: 8` (Snakefile:327). The `drt_run` rule uses `threads: 2` and BEAST seed `1{rep}` (Snakefile:540-543). |
 
 ### temporal_signal
 
@@ -302,7 +302,7 @@ The defaults for the two `alert_on_*` keys are the fallbacks at gates.py:1850 (`
 
 1. `locus` against `loci`. Exactly one (config.py:99-105). `loci` is for a segmented pathogen (config.py:25-26), but nothing stops an unsegmented config from using `loci`, which only warns (config.py:169-174).
 
-2. The `loci` block is validated by a separate path. Everything from the duplicate-name check through `references.assign_from`, `hosts.vector_policy` and per-locus clock priors sits inside `if loci is not None` and ends with `return _finish(...)` (config.py:159-258). A single-`locus` config never reaches the `assign_from` or `vector_policy` checks. Conversely, the `coordinate_reference` checks run only for single-`locus` configs (config.py:267-299); a `loci` config gets none of them.
+2. The `loci` block is validated by a separate path. Everything from the duplicate-name check through `hosts.vector_policy` and per-locus clock priors sits inside `if loci is not None` and ends with `return _finish(...)` (config.py:159-258). A single-`locus` config never reaches the `vector_policy` check (the `references.assign_from` check was removed 2026-12-30 under DR-016). Conversely, the `coordinate_reference` checks run only for single-`locus` configs (config.py:267-299); a `loci` config gets none of them.
 
 3. `segments.*` applies only when `loci` is set and `virus.segmented` is true (config.py:176-207). With `segmented: false` the settings are ignored in a workflow run. curate.py:558 reads `segments.isolate_key` always, but it has effect only when more than one locus is analysed (curate.py:559). The Snakefile runs the congruence step only when `CONGRUENCE` holds: segmented, more than one locus, and `congruence_gate` on (Snakefile:124-125), so `collapse_support` and `reassortant_threshold` are not read with `segmented: false`.
 
@@ -339,7 +339,7 @@ Each is shown in `config/pathogen/_template.yaml` as a live setting. A user who 
 | `alignment.aligner` | 100 | MAFFT is hardcoded |
 | `alignment.trim` | 102 | |
 | `tree.method` | 108 | IQ-TREE is hardcoded |
-| `tree.threads` | 112 | Snakefile:327 sets `threads: 8` |
+| `tree.threads` | 112 | Removed 2026-12-30 under DR-016. Snakefile:327 sets `threads: 8` |
 | `temporal_signal.max_concentration` | 128 | concentration is computed and reported, never thresholded from config | Removed 2026-12-15 (DR-016).
 | `temporal_signal.on_weak` | 130 | Snakefile:169-171 branches on the verdict and `on_fail` only | Removed 2026-12-15 (DR-016).
 | `beast.substitution_model` | 140 | HKY+G4 hardcoded. Highest risk. | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.** Removed 2026-12-15 (DR-016).
@@ -348,7 +348,7 @@ Each is shown in `config/pathogen/_template.yaml` as a live setting. A user who 
 | `nextstrain.update.schedule` | 183 | |
 | `nextstrain.update.keep_builds` | 184 | |
 
-That is seventeen keys. The audit summary said about 14; its own itemised list has seventeen, and this table follows the list. Three further keys are read only by validate() and change nothing: `hosts.vector_policy`, `references.assign_from` and the `exclude` value of `imprecise_date_policy` (see below and the dates section).
+That is seventeen keys. The audit summary said about 14; its own itemised list has seventeen, and this table follows the list. Two further keys are read only by validate() and change nothing: `hosts.vector_policy` and the `exclude` value of `imprecise_date_policy` (see below and the dates section).
 
 Keys read only by validate() and by nothing downstream:
 
@@ -357,9 +357,9 @@ Keys read only by validate() and by nothing downstream:
 | `beast.n_chains` | config.py:375-387. The gates use the count of chain files (gates.py:758). |
 | `locus.coordinate_reference.accession` | config.py:294-299 |
 | `locus.coordinate_reference.cds` | config.py:274-293 |
-| `hosts.reservoir_candidates` | config.py:331-335 |
+| `hosts.reservoir_candidates` | Removed 2026-12-30 under DR-016; the check at config.py:331-335 is gone |
 | `hosts.vector_policy` | config.py:243-251 |
-| `references.assign_from` | config.py:237-241 |
+| `references.assign_from` | Removed 2026-12-30 under DR-016; the check at config.py:237-241 is gone |
 | `hosts.min_group_size`, `hosts.dta_other` (pipeline-wise) | preflight.py:162, :194 in `check_trait_states`, which nothing calls; `dta_other` also feeds validate()'s printed state count (config.py:403) |
 | `segments.concatenate` (values `never`, `if_congruent`) | config.py:190 | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.**
 
@@ -380,7 +380,7 @@ A config built from the template cannot express these, and the template cannot b
 | `hosts.dta_states` | config.py:340, :400; beast.py:1009; auspice.py:365; gates.py:964 (traitsignal.py:68 and :261 are a docstring and an error message, not reads) |
 | `hosts.dta_other` | config.py:403 only (preflight.py:162 is uncalled) |
 | `hosts.vector_policy` | config.py:243 |
-| `references.assign_from` | config.py:237 |
+| `references.assign_from` | Removed 2026-12-30 under DR-016; the check at config.py:237 is gone |
 | `tree.binary`, `tree.extra_args` | Snakefile:107, :324 |
 | `beast.discrete_trait.poisson_lambda` | beast.py:1036 |
 | `nextstrain.build_url`, `nextstrain.description`, `nextstrain.color_by` | auspice.py:474, :434, :410 |
@@ -405,7 +405,7 @@ Mechanics. `validate()` returns `(errors, warnings)`, both lists of strings (con
 | `tree.fast` not bool; `tree.seed` not a non-negative int | 147, 153 |
 | `loci` not a non-empty list; duplicate locus names; no locus with `analyse: true` | 161, 165, 168 |
 | per-locus clock prior not a number or outside [1e-9, 1e-1] | 217, 222 |
-| `references.assign_from` not a locus name | 239 |
+| `references.assign_from` not a locus name | removed 2026-12-30 under DR-016 |
 | bad `hosts.vector_policy` | 245 |
 | no aliases | 254, 270 |
 | `coordinate_reference.cds` span not a multiple of 3, or not an int pair | 280, 293 |
@@ -433,7 +433,7 @@ Mechanics. `validate()` returns `(errors, warnings)`, both lists of strings (con
 9. A trait name omitted from a config with the trait enabled. Stages disagree on `host` and `host_group` (see the defect under `beast.discrete_trait`).
 10. A DRT chain length believed to be short. It is not applied (see the defect under `beast.date_randomisation`).
 11. `temporal_signal.on_fail: null`. Passes validation and lets a failing locus go on to BEAST with no warning (Snakefile:169-171). A gate bypass.
-12. `hosts.vector_policy`, `references.assign_from` and `imprecise_date_policy: exclude`. Validated, then ignored.
+12. `hosts.vector_policy` and `imprecise_date_policy: exclude`. Validated, then ignored. (`references.assign_from` was removed 2026-12-30 under DR-016.)
 13. A `burnin_fraction` that is not a whole percent (0.29 gives 28 in `mcc_tree`, Snakefile:520).
 14. Null sections. `hosts.wild_groups: null` and `temporal_signal: null` were crashes in validate(); both are now reported as errors. A 3-element `coordinate_reference.cds` is silently ignored (config.py:276). `dates.max_year: 0` is unset to validate() (config.py:128 uses `or`) but 0 to curate (curate.py:375, dates.py:108 tests `is None`).
 

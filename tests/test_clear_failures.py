@@ -109,3 +109,16 @@ def test_config_with_neither_seeds_nor_n_chains_fails_validation():
     cfg["beast"].pop("n_chains", None)
     errors, _ = cfgmod.validate(cfg)
     assert any("beast.seeds has 0 entries but n_chains is" in e for e in errors), errors
+
+
+# --- keys nothing reads, removed under DR-016 (2026-12-30) -------------------
+
+
+def test_removed_keys_are_ignored_without_a_message():
+    """A config that still sets them validates as it does without them."""
+    base = yaml.safe_load((ROOT / "config/pathogen/btv.yaml").read_text())
+    with_keys = yaml.safe_load((ROOT / "config/pathogen/btv.yaml").read_text())
+    with_keys["hosts"]["reservoir_candidates"] = ["no_such_group"]
+    with_keys["references"]["assign_from"] = "no_such_locus"
+    with_keys["tree"]["threads"] = "AUTO"
+    assert cfgmod.validate(with_keys) == cfgmod.validate(base)

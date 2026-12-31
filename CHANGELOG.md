@@ -19,6 +19,15 @@ changed number are in `docs/DECISIONS.md`.
 * `hosts.wild_groups` has no built-in default. A config that subsamples by host
   group must list its own groups (#16).
 
+* `hosts.reservoir_candidates`, `references.assign_from` and `tree.threads` are
+  removed from the template, the shipped configs and the test fixtures, and
+  `validate()` no longer checks the first two. Nothing read any of them (the
+  Snakefile's thread counts are fixed numbers). A config that still sets one is
+  now ignored without a message. A group listed in `reservoir_candidates` that
+  the host table never produced used to warn, and an `assign_from` that named
+  no locus used to be an error; neither is reported now (wildphylo#15,
+  "Checks that cannot fire" and "Numeric and template drift"; DR-016).
+
 ### Behaviour
 
 * `beast xml` refuses an `interval` config whose tips have no usable date
@@ -69,7 +78,7 @@ changed number are in `docs/DECISIONS.md`.
   and the config key `tree.binary` when `tree.binary` is not set and none of
   the three is on PATH. It used to run `iqtree2` and fail with "command not
   found". A dry run still works with no IQ-TREE installed
-  (wildphylo#15, "Validator robustness").
+  (wildphylo#15, "Numeric and template drift").
 * The `mcc_tree` rule passes `logcombiner -burnin` the exact percentage of
   `beast.burnin_fraction` (0.29 gives 29, not 28; it was `int(f * 100)`). A
   fraction that is not a whole percent, such as 0.125, is now a validation error.

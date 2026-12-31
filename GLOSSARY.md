@@ -40,7 +40,7 @@ it anywhere else.
 - **host** — the organism a sequence was sampled from, as reported. For a vector-borne pathogen this can be a vector; see vector policy.
 - **host group** — the normalised host category in the metadata column `host_group`, from the table named in `hosts.table` (CDV: `config/host_groups.tsv`; examples procyonid, wild_canid).
 - **wild group** — a host group counted as wildlife in `hosts.wild_groups`.
-- **reservoir candidate** — a host group hypothesised to maintain the virus (`hosts.reservoir_candidates`). A listed group the host table never produces is a warning, not an error.
+- **reservoir candidate** — a host group hypothesised to maintain the virus (the config key `hosts.reservoir_candidates` was removed 2026-12-30 under DR-016: nothing read it).
 - **min group size** — `hosts.min_group_size`: the smallest host group allowed to become a trait state (default 5 in preflight).
 - **vector policy** — `hosts.vector_policy`: how vector-derived sequences enter the trait analysis: `exclude`, `state` or `annotate`; the default is `annotate` (DR-006): vector sequences stay in the tree and add no host transitions.
 - **vector state** — a trait state for a vector group. EEEV uses three by exception (DR-012): `vector_ornithophilic`, `vector_bridge`, and `vector_other`, which stays annotated outside the trait analysis. Not inherited by other vector-borne pathogens.

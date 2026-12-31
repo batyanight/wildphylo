@@ -280,13 +280,6 @@ def validate(cfg: dict[str, Any]) -> tuple[list[str], list[str]]:
                     f"midpoint|interval|exclude, got {pol!r}"
                 )
 
-        ref = cfg.get("references") or {}
-        af = ref.get("assign_from")
-        if af and af not in names:
-            errors.append(
-                f"references.assign_from is {af!r}, which is not a defined locus: {names}"
-            )
-
         vp = cfg.get("hosts", {}).get("vector_policy")
         if vp and vp not in {"exclude", "state", "annotate"}:
             errors.append(f"hosts.vector_policy must be exclude|state|annotate, got {vp!r}")
@@ -396,11 +389,6 @@ def _finish(
             f"hosts.wild_groups lists {g!r}, which no rule in the host "
             "table produces; it will never match anything"
             for g in h.get("wild_groups") or []
-            if g not in declared_groups
-        )
-        warnings.extend(
-            f"hosts.reservoir_candidates lists {g!r}, not produced by any host rule"
-            for g in h.get("reservoir_candidates", [])
             if g not in declared_groups
         )
         # A dta_states key the table never produces is a merge that can never

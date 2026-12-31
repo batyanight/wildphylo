@@ -84,7 +84,6 @@ hosts:
   # makes the wild-first prioritisation a no-op. `beast subsample` refuses a
   # config that omits the key.
   wild_groups: []
-  reservoir_candidates: []
   min_group_size: 5
 
 exclude:
@@ -113,7 +112,6 @@ tree:
   model: MFP
   ufboot: 1000
   alrt: 1000
-  threads: AUTO
   # true passes IQ-TREE's -fast (a quick, less thorough tree search). For smoke
   # builds that only need to prove the chain runs; leave false for any tree that
   # feeds a result.
