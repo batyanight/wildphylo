@@ -55,6 +55,23 @@ repository, not here (DR-011). `config/pathogen/` keeps only `_template.yaml`,
 that have no repository yet. Configs the tests need as realistic fixtures go in
 `tests/fixtures/configs/`.
 
+## Pre-commit hooks
+
+`.pre-commit-config.yaml` holds the commit-time checks, modelled on the
+Nextstrain pathogen repositories: shellcheck, actionlint, YAML, JSON and TOML
+syntax, merge-conflict markers and ruff. Data files (`.tsv`, `.fasta`, `.gb`)
+and `builds/` are excluded. After cloning, install the hooks once:
+
+```bash
+pip install pre-commit
+pre-commit install
+pre-commit run --all-files    # optional: check the whole tree now
+```
+
+CI runs `pre-commit run --all-files` as its own job, so a hook failure blocks
+the merge. Update the pinned revs with `pre-commit autoupdate`, but keep the
+ruff hook at the version in `conda-lock.yml` so the hook and CI agree.
+
 ## Testing and linting
 
 Every behavioural change needs a test. Steps are tested in-process through
