@@ -1212,7 +1212,15 @@ empty or only whitespace, the description ends with the pipeline default: the
 text under "Acknowledgement of originating and submitting laboratories" in
 `README.md`, held once in the package as `_DEFAULT_ACKNOWLEDGEMENT`. A test
 checks that the README still contains that text, so the two cannot drift apart
-silently. A value that is not a string is a config error.
+silently. A value that is not a string is a config error. A set value is used
+with its leading and trailing whitespace removed.
+
+The default is the first two paragraphs under that heading: the acknowledgement,
+and the request to cite the publications and contact the submitting
+laboratories. It is not the third, which is about the README's own model (the
+Hodcroft lab's and Nextstrain's practice) and would read wrongly inside a dataset
+description. Two paragraphs is accepted as the reading of the ruling's
+"paragraph" (2026-12-30).
 
 ### Why
 

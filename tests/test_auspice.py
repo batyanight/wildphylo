@@ -670,8 +670,40 @@ def test_a_wrong_type_acknowledgement_stops_the_dataset_step(build, tmp_path, ru
     assert "nextstrain.acknowledgement must be a string" in r.log
 
 
+def test_a_failed_gate_description_is_pinned_exactly(build, tmp_path, run):
+    g = tmp_path / "convergence.json"
+    g.write_text(json.dumps({"verdict": "fail", "reasons": ["ESS below 200"]}))
+    cfg = _ack_config(tmp_path, acknowledgement="ACK TEXT", description="Own text.")
+    desc = _description(build, tmp_path, run, "--gates", str(g), config=cfg)
+    assert desc == (
+        "Own text.\n"
+        "\n"
+        "**Gate verdicts for this build**\n"
+        "- convergence: **fail** — ESS below 200\n"
+        "\n"
+        "One or more gates did not pass (convergence). Quantities downstream of a "
+        "failed gate are not supported by this analysis, whatever the figure shows.\n"
+        "\n"
+        "ACK TEXT"
+    )
+    default = _description(build, tmp_path, run, "--gates", str(g))
+    assert default.endswith("shows.\n\n" + DEFAULT_ACK)
+
+
+def test_a_set_acknowledgement_is_used_with_its_outer_whitespace_removed(build, tmp_path, run):
+    cfg = _ack_config(tmp_path, acknowledgement="\n  Inner  text.\n\n  ")
+    desc = _description(build, tmp_path, run, config=cfg)
+    assert desc.endswith("\n\nInner  text.")
+
+
 def test_the_default_acknowledgement_is_still_in_the_readme():
-    """The constant and the README paragraphs cannot drift apart silently."""
+    """
+    The constant and the README cannot drift apart silently. The default is the
+    first two paragraphs under "Acknowledgement of originating and submitting
+    laboratories" (the acknowledgement, and the request to cite and contact).
+    The third paragraph is about the README's own model (the Hodcroft lab's and
+    Nextstrain's practice) and would read wrongly inside a dataset description.
+    """
 
     def norm(s):
         return " ".join(s.split())
