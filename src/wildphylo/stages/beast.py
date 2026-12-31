@@ -643,6 +643,9 @@ def measured_slope_from(report: Path | None) -> float | None:
     return slope
 
 
+_MIN_SAMPLED_UNCERTAINTY = 0.01  # years; at or below this a tip's date is not sampled
+
+
 def _metadata_by_accession(metadata: Path | None) -> pd.DataFrame | None:
     """The curated metadata table, with ``_acc`` (accession without version) added.
 
@@ -678,7 +681,7 @@ def _sampled_uncertainty(df: pd.DataFrame, labels: Iterable[str]) -> dict[str, f
     out: dict[str, float] = {}
     for lbl in labels:
         u = by_acc.get(lbl.split("|")[0], 0.0)
-        if u > 0.01:  # day-precision tips need no sampling
+        if u > _MIN_SAMPLED_UNCERTAINTY:  # day-precision tips need no sampling
             out[lbl] = u
     return out
 
@@ -699,11 +702,13 @@ def _tip_uncertainty_problem(
 ) -> str | None:
     """Why an ``interval`` config cannot be given per-tip uncertainty, or None.
 
-    ``df`` is the table from _metadata_by_accession(); call this only when
-    _sampled_uncertainty() came back empty. None means the build really has
-    nothing to sample: every tip is day-precision, so its zero uncertainty is
-    the truth. Anything else would write fixed midpoints under an interval
-    config, which reports an HPD narrower than the data support. Each message
+    `df` is the table from _metadata_by_accession(). None means every tip that
+    needs sampling has uncertainty: a day-precision tip with zero or blank
+    uncertainty is the truth, not a problem. A tip in the alignment that is
+    missing from the metadata, or that is not day-precision and has a blank or
+    zero (at or below _MIN_SAMPLED_UNCERTAINTY) uncertainty, would get a fixed
+    midpoint under an interval config, which reports an HPD narrower than the
+    data support; each such group is named. Each message
     names the real fix first and offers the midpoint policy last.
     """
     fb = _MIDPOINT_FALLBACK
@@ -736,37 +741,56 @@ def _tip_uncertainty_problem(
             f"ERROR: {metadata} has no date_uncertainty_years column, which interval "
             "tip dating needs. Re-run the curate step on this metadata." + fb
         )
-    accs = {lbl.split("|")[0] for lbl in labels}
-    if missing := sorted(accs - set(df["_acc"])):
-        return (
-            f"ERROR: {len(missing)} tips are missing from {metadata} (e.g. "
-            f"{', '.join(missing[:3])}), so their date uncertainty is unknown. Add "
-            "them by re-running the curate step on the full set." + fb
-        )
-    if "date_precision" not in df.columns:
-        return (
-            f"ERROR: {metadata} has no date_precision column, so day-precision tips "
-            "cannot be told from imprecise ones and every tip's date_uncertainty_years "
-            "is empty or 0. Re-run the curate step on this metadata." + fb
-        )
     import pandas as pd
 
+    accs = {lbl.split("|")[0] for lbl in labels}
     # One row per tip; a repeated accession counts once (the last row, as in
     # _sampled_uncertainty).
     tips = df[df["_acc"].isin(accs)].drop_duplicates("_acc", keep="last")
-    bad = tips[tips["date_precision"].astype(str) != "day"]
-    if bad.empty:
+    unc = pd.to_numeric(tips["date_uncertainty_years"], errors="coerce")
+    unsampled = tips[~(unc > _MIN_SAMPLED_UNCERTAINTY)]
+    if "date_precision" not in df.columns and not unsampled.empty:
+        return (
+            f"ERROR: {metadata} has no date_precision column, so day-precision tips "
+            "cannot be told from imprecise ones, and some tips have a blank or zero "
+            "date_uncertainty_years. Re-run the curate step on this metadata." + fb
+        )
+
+    def shown(names: list[str]) -> str:
+        more = f" and {len(names) - 10} more" if len(names) > 10 else ""
+        return ", ".join(names[:10]) + more
+
+    imprecise = (
+        unsampled[unsampled["date_precision"].astype(str) != "day"]
+        if "date_precision" in df.columns
+        else unsampled.iloc[0:0]
+    )
+    blank = sorted(imprecise.loc[unc.isna(), "_acc"]) if not imprecise.empty else []
+    zero = sorted(imprecise.loc[~unc.isna(), "_acc"]) if not imprecise.empty else []
+    missing = sorted(accs - set(df["_acc"]))
+    clauses = []
+    if missing:
+        clauses.append(
+            f"{len(missing)} tips are missing from {metadata}, so their date "
+            f"uncertainty is unknown: {shown(missing)}."
+        )
+    if blank:
+        clauses.append(
+            f"{len(blank)} tips have a blank date_uncertainty_years but are not "
+            f"day-precision: {shown(blank)}."
+        )
+    if zero:
+        clauses.append(
+            f"{len(zero)} tips have a zero date_uncertainty_years but are not "
+            f"day-precision: {shown(zero)}."
+        )
+    if not clauses:
         return None
-    unc = pd.to_numeric(bad["date_uncertainty_years"], errors="coerce")
-    n_blank = int(unc.isna().sum())
-    parts = [f"{n} {what}" for n, what in ((n_blank, "blank"), (len(bad) - n_blank, "zero")) if n]
-    names = sorted(bad["_acc"])
-    shown = ", ".join(names[:10]) + (f" and {len(names) - 10} more" if len(names) > 10 else "")
     return (
-        f"ERROR: {len(bad)} tips in {metadata} are not day-precision but have no date "
-        f"uncertainty ({' and '.join(parts)} in date_uncertainty_years), so the "
-        f"interval config would fix their dates: {shown}. Check the curate step's "
-        "dates for these tips." + fb
+        "ERROR: the interval config would fix the dates of tips that need sampling. "
+        + " ".join(clauses)
+        + " Fix those rows in the metadata, or re-run the curate step and then "
+        "beast subsample so the columns are written." + fb
     )
 
 
@@ -1320,10 +1344,10 @@ def _xml(args: argparse.Namespace) -> int:
     if date_policy == "interval":
         table = _metadata_by_accession(args.metadata)
         uncertainties = {} if table is None else _sampled_uncertainty(table, seqs)
+        problem = _tip_uncertainty_problem(args.metadata, table, seqs)
+        if problem:
+            raise BeastStepError(problem)
         if not uncertainties:
-            problem = _tip_uncertainty_problem(args.metadata, table, seqs)
-            if problem:
-                raise BeastStepError(problem)
             _say(
                 "NOTE: date policy is 'interval' but every tip is day-precision; "
                 "nothing to sample."

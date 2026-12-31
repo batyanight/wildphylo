@@ -350,7 +350,8 @@ def write_meta(tmp_path, *, uncertainty, precision="year", drop_column=False):
     rows = ["accession\tdate_precision\tdate_uncertainty_years"]
     for i in range(30):
         u = uncertainty(i) if callable(uncertainty) else uncertainty
-        rows.append(f"ACC{i:05d}\t{precision}\t{u}")
+        pr = precision(i) if callable(precision) else precision
+        rows.append(f"ACC{i:05d}\t{pr}\t{u}")
     if drop_column:
         rows = [r.rsplit("\t", 1)[0] for r in rows]
     p = tmp_path / "meta.tsv"
@@ -731,10 +732,13 @@ def test_blank_and_zero_values_are_told_apart_and_tips_named(aln, tmp_path):
     r, _, _ = refuse(aln, tmp_path, "--metadata", meta)
     text = r.stdout + r.stderr
     assert r.returncode == 1
-    assert "12 blank" in text
-    assert "18 zero" in text
+    assert "12 tips have a blank" in text
+    assert "18 tips have a zero" in text
     assert "ACC00000" in text
-    assert len(set(re.findall(r"ACC\d{5}", text))) == 10  # names at most 10 of the 30
+    # at most 10 named per group, with the count of the rest
+    assert len(set(re.findall(r"ACC\d{5}", text))) == 20
+    assert "and 2 more" in text
+    assert "and 8 more" in text
 
 
 def test_only_zeros_is_called_zeros_not_blanks(aln, tmp_path):
@@ -753,14 +757,105 @@ def test_only_blanks_is_called_blanks_not_zeros(aln, tmp_path):
     assert "zero" not in text
 
 
-def test_mixed_build_still_passes_with_a_fixed_midpoint(aln, tmp_path):
-    """Pinned, not endorsed: one year-precision tip with zero uncertainty among
-    tips that have some still gets a fixed midpoint (DR-020, Not done)."""
-    meta = write_meta(tmp_path, uncertainty=lambda i: 0.0 if i == 0 else 0.5)
+def mixed_meta(tmp_path, bad, *, day_tips=()):
+    """Every tip has uncertainty 0.5 (year precision) except those in ``bad``,
+    a dict of tip index -> uncertainty value written ("" is blank), and the
+    ``day_tips`` indexes, which are day-precision with zero."""
+
+    def unc(i):
+        if i in day_tips:
+            return 0.0
+        return bad.get(i, 0.5)
+
+    return write_meta(
+        tmp_path, uncertainty=unc, precision=lambda i: "day" if i in day_tips else "year"
+    )
+
+
+def test_mixed_build_with_day_precise_tips_still_samples_the_rest(aln, tmp_path):
+    """The normal build: day-precise tips have zero uncertainty, the others have
+    some. Nothing is wrong, and the imprecise tips are sampled."""
+    meta = mixed_meta(tmp_path, {}, day_tips=range(10))
     out = tmp_path / "i.xml"
     r = run(aln, out, "--config", cfg_variant(tmp_path), "--metadata", meta)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "tipdate." in out.read_text()
+
+
+def test_mixed_build_refuses_a_tip_missing_from_the_metadata(aln, tmp_path):
+    meta = mixed_meta(tmp_path, {})
+    meta.write_text("".join(ln for ln in meta.open() if not ln.startswith("ACC00009")))
+    r, out, traits = refuse(aln, tmp_path, "--metadata", meta)
+    text = r.stdout + r.stderr
+    assert r.returncode == 1, text
+    assert "1 tips are missing from" in text
+    assert "ACC00009" in text
+    assert "blank" not in text
+    assert "zero" not in text
+    assert not out.exists()
+    assert not traits.exists()
+
+
+def test_mixed_build_refuses_a_tip_with_blank_uncertainty(aln, tmp_path):
+    meta = mixed_meta(tmp_path, {3: ""})
+    r, _, _ = refuse(aln, tmp_path, "--metadata", meta)
+    text = r.stdout + r.stderr
+    assert r.returncode == 1, text
+    assert "1 tips have a blank date_uncertainty_years" in text
+    assert "ACC00003" in text
+    assert "zero" not in text
+    assert "missing" not in text
+
+
+def test_mixed_build_refuses_a_year_tip_with_zero_uncertainty(aln, tmp_path):
+    meta = mixed_meta(tmp_path, {5: 0.0, 6: 0.005})
+    r, _, _ = refuse(aln, tmp_path, "--metadata", meta)
+    text = r.stdout + r.stderr
+    assert r.returncode == 1, text
+    assert "2 tips have a zero date_uncertainty_years" in text
+    assert "ACC00005" in text
+    assert "ACC00006" in text
+    assert "blank" not in text
+
+
+def test_mixed_build_passes_day_precise_tips_with_blank_uncertainty(aln, tmp_path):
+    """A blank on a day-precise tip is harmless: the truth there is zero."""
+    meta = mixed_meta(tmp_path, {}, day_tips=range(5))
+    meta.write_text(meta.read_text().replace("day\t0.0", "day\t"))
+    out = tmp_path / "i.xml"
+    r = run(aln, out, "--config", cfg_variant(tmp_path), "--metadata", meta)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_mixed_build_without_precision_column_keeps_the_column_refusal(aln, tmp_path):
+    meta = write_table(
+        tmp_path,
+        "accession\tdate_uncertainty_years\n"
+        + "".join(f"ACC{i:05d}\t{0.0 if i == 2 else 0.5}\n" for i in range(30)),
+    )
+    r, _, _ = refuse(aln, tmp_path, "--metadata", meta)
+    text = r.stdout + r.stderr
+    assert r.returncode == 1
+    assert "date_precision" in text
+
+
+def test_more_than_ten_tips_in_a_group_are_cut_to_ten_with_the_count(aln, tmp_path):
+    meta = mixed_meta(tmp_path, dict.fromkeys(range(15), 0.0))
+    r, _, _ = refuse(aln, tmp_path, "--metadata", meta)
+    text = r.stdout + r.stderr
+    assert r.returncode == 1
+    assert "15 tips have a zero" in text
+    assert len(set(re.findall(r"ACC\d{5}", text))) == 10
+    assert "and 5 more" in text
+
+
+def test_mixed_refusal_names_the_fix_first_and_midpoint_last(aln, tmp_path):
+    meta = mixed_meta(tmp_path, {3: "", 5: 0.0})
+    r, _, _ = refuse(aln, tmp_path, "--metadata", meta)
+    text = " ".join((r.stdout + r.stderr).split())
+    assert "re-run" in text
+    assert text.count("midpoint") == 1
+    assert text.rstrip().endswith("fixed dates.")
 
 
 def test_the_check_is_private():
