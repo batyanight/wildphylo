@@ -26,8 +26,8 @@ repos:
       - id: check-toml
       - id: check-yaml
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    # Matches the ruff pinned in conda-lock.yml (0.17.4); settings are in pyproject.toml.
-    rev: v0.17.4
+    # Inside the ruff range in pyproject.toml (>=0.16,<0.17), which CI installs; settings are there too.
+    rev: v0.16.9
     hooks:
       - id: ruff-check
         files: ^(src|tests)/

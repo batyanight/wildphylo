@@ -70,7 +70,7 @@ pre-commit run --all-files    # optional: check the whole tree now
 
 CI runs `pre-commit run --all-files` as its own job, so a hook failure blocks
 the merge. Update the pinned revs with `pre-commit autoupdate`, but keep the
-ruff hook at the version in `conda-lock.yml` so the hook and CI agree.
+ruff hook inside the range in `pyproject.toml` so the hook and CI agree.
 
 ## Testing and linting
 
