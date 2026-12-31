@@ -21,12 +21,11 @@ virus:
   genome: dsRNA
   segmented: true
   n_segments: 10
-  # Reassortment is not an edge case in BTV, it is the dominant mode of
-  # generating diversity. This flag makes the segment-congruence screen a HARD
-  # GATE: concatenation is refused unless congruence is demonstrated, not
-  # assumed.
+  # Note on the biology, not a setting: BTV's ten segments reassort, and
+  # reassortment is the dominant mode of generating diversity, not an edge
+  # case. No key declares it. The congruence gate alone decides whether
+  # segments are joined (DR-016).
   recombination_expected: true
-  reassortment_expected: true
   # Published dsRNA rates: 0.5–7e-4 subs/site/yr across segments
   # (Carpi et al. 2010; Kundlacz et al. 2019). Sanity-check bound only.
   expected_rate_range: [1.0e-5, 1.0e-2]

@@ -9,6 +9,10 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Config
 
+* `virus.reassortment_expected` is removed from `btv.yaml` and the test
+  fixture. No code has read it since the concatenate check was dropped
+  (home#372). A config that still sets it is now ignored without a message
+  (wildphylo#15, "Validator robustness"; home#586; DR-016).
 * Two defaults now match the template. `fetch.min_length`, when left out, is
   300, not 200. `locus.min_usable_length`, when left out, is 300 on the
   annotation-extraction path too, where it was 0, so a feature under 300 nt
@@ -38,6 +42,10 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
+* The temporal-signal check's concentration threshold (0.75 of tips in one
+  10-year window makes a build `weak`) is one constant in `temporal.py`, used
+  for both the note and the verdict. It is not configurable and no verdict or
+  note changes (wildphylo#15, "Validator robustness"; home#586).
 * `dates.imprecise_date_policy: exclude`, and the same value in
   `loci[].imprecise_date_policy`, is a validation error. Nothing excluded any
   tip, so a config that set it ran as `midpoint`. The message says nothing

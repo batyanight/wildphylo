@@ -33,6 +33,9 @@ import random
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+# A build is "weak" when more than this fraction of its tips fall in one 10-year window.
+_CONCENTRATION_WEAK_ABOVE = 0.75
+
 
 @dataclass
 class RegressionResult:
@@ -233,7 +236,7 @@ def assess(
             f"date-shuffling p = {rep.permutation_p:.3f}: the observed slope is "
             "not distinguishable from randomly assigned dates"
         )
-    if rep.concentration > 0.75:
+    if rep.concentration > _CONCENTRATION_WEAK_ABOVE:
         notes.append(
             f"{rep.concentration:.0%} of tips fall within a single 10-year window; "
             "any TMRCA far outside the sampled period is extrapolation, and its "
@@ -258,7 +261,7 @@ def assess(
     )
     if fatal:
         rep.verdict = "fail"
-    elif reg.r_squared < min_r2 or rep.concentration > 0.75:
+    elif reg.r_squared < min_r2 or rep.concentration > _CONCENTRATION_WEAK_ABOVE:
         rep.verdict = "weak"
     else:
         rep.verdict = "pass"

@@ -131,7 +131,7 @@ virus:
   genome: ssRNA+
   segmented: false
   recombination_expected: false
-  reassortment_expected: false
+  # reassortment_expected was removed under DR-016 on 2026-12-30: no code read it
   expected_rate_range: [1.0e-5, 1.0e-3]  # VERIFY; EEEV is described as slow
 
 fetch:
