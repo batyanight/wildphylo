@@ -38,10 +38,12 @@ def repo(tmp_path):
     return tmp_path
 
 
-def write_and_check(repo: Path, text: str) -> subprocess.CompletedProcess[str]:
-    doc = repo / "docs" / "thing.md"
+def write_and_check(
+    repo: Path, text: str, name: str = "thing.md"
+) -> subprocess.CompletedProcess[str]:
+    doc = repo / "docs" / name
     doc.write_text(text + "\n")
-    subprocess.run(["git", "add", "-f", "docs/thing.md"], cwd=repo, check=True)
+    subprocess.run(["git", "add", "-f", f"docs/{name}"], cwd=repo, check=True)
     return subprocess.run(
         ["bash", str(repo / "scripts" / "check-prose.sh"), str(repo)],
         capture_output=True,
@@ -74,6 +76,30 @@ def test_a_fenced_code_block_is_not_prose(repo):
 
 def test_the_glossary_separator_and_headings_are_not_flagged(repo):
     r = write_and_check(repo, "## DR-001 — Title\n\n- **term** — its definition.")
+    assert r.returncode == 0, r.stdout
+
+
+LINE_CITATION = "The comparison is made at `temporal.py:239`."
+
+
+@pytest.mark.parametrize("spec", ["SPEC-config.md", "SPEC-pipeline.md"])
+def test_a_line_number_citation_in_a_spec_is_refused(repo, spec):
+    r = write_and_check(repo, LINE_CITATION, name=spec)
+    assert r.returncode == 1, r.stdout
+    assert f"docs/{spec}:1:" in r.stdout
+    assert "cite the function or constant by name" in r.stdout
+
+
+def test_a_line_number_citation_in_another_doc_passes(repo):
+    """Decision records and other docs keep their line citations."""
+    r = write_and_check(repo, LINE_CITATION, name="DECISIONS-note.md")
+    assert r.returncode == 0, r.stdout
+
+
+def test_a_citation_by_name_in_a_spec_passes(repo):
+    r = write_and_check(
+        repo, "The comparison is made in `temporal.py`, `_gate()`.", name="SPEC-config.md"
+    )
     assert r.returncode == 0, r.stdout
 
 

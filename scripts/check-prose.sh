@@ -30,9 +30,14 @@ found=0
 while IFS= read -r file; do
   grandfather=0
   if grep -Eq "$grandfathered" <<<"$file"; then grandfather=1; fi
+  # The two specs cite code by name, because a line number goes stale at the
+  # next edit to the file it points into. Decision records are history and
+  # keep theirs.
+  nolines=0
+  if grep -Eq '^docs/SPEC-(config|pipeline)\.md$' <<<"$file"; then nolines=1; fi
   # awk drops fenced code blocks but keeps line numbers.
   # shellcheck disable=SC1111,SC1112  # the curly quotes below are what is being searched for
-  hits="$(awk -v grandfather="$grandfather" '
+  hits="$(awk -v grandfather="$grandfather" -v nolines="$nolines" '
     /^[[:space:]]*```/ { fence = !fence; next }
     fence { next }
 
@@ -46,6 +51,10 @@ while IFS= read -r file; do
     # Written as alternatives, not a [set]: awk may read byte by byte, and a
     # set would match any character sharing a byte with a curly quote.
     /“|”|‘|’/          { print FILENAME ":" FNR ": curly quote" }
+
+    nolines && /\.py:[0-9]+/ {
+      print FILENAME ":" FNR ": line-number citation (cite the function or constant by name)"
+    }
 
     # An agent narrating its own process, or the state of a checkout at the
     # moment of writing. Both go stale and neither belongs in a spec.
