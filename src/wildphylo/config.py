@@ -155,6 +155,12 @@ def validate(cfg: dict[str, Any]) -> tuple[list[str], list[str]]:
     if errors:
         return errors, warnings
 
+    # --- nextstrain ---
+    ns_cfg = cfg.get("nextstrain")
+    ack = ns_cfg.get("acknowledgement") if isinstance(ns_cfg, dict) else None
+    if ack is not None and not isinstance(ack, str):
+        errors.append(f"nextstrain.acknowledgement must be a string, got {ack!r}")
+
     # --- fetch ---
     taxid = cfg["fetch"].get("taxid")
     if not isinstance(taxid, int) or taxid <= 0:

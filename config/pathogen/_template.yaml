@@ -178,6 +178,9 @@ nextstrain:
   build_name: myvirus
   colour_by: [host_group, country]
   geo_resolutions: [country]
+  # Optional. Ends the Auspice description. Name this build's sources and their
+  # data use terms. Left out or blank: the README's acknowledgement is used.
+  # acknowledgement: "Sequences are from GenBank (no data use terms). Cite the submitting laboratories."
   update:
     schedule: monthly
     keep_builds: 12

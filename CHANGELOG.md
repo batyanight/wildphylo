@@ -9,6 +9,11 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Config
 
+* New optional key `nextstrain.acknowledgement` (a string). Every Auspice
+  dataset description now ends with an acknowledgement, after the gate
+  verdicts. Left out or blank, it is the README's text under "Acknowledgement of
+  originating and submitting laboratories"; set, it is the config's text. A
+  value that is not a string fails validation (DR-021, home#576, wildphylo#8).
 * `gates.temporal_signal.on_fail` no longer accepts `null`. A config that set
   it to null now fails validation instead of falling through to the default.
 * `hosts.wild_groups` has no built-in default. A config that subsamples by host
