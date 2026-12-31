@@ -159,6 +159,42 @@ def test_an_unknown_date_policy_still_names_the_working_values():
     assert any("must be midpoint|interval" in e and "'median'" in e for e in errors), errors
 
 
+# --- length defaults agree with the template (DR-023) -----------------------
+
+
+def _annotated_record(n):
+    from Bio.Seq import Seq
+    from Bio.SeqFeature import FeatureLocation, SeqFeature
+    from Bio.SeqRecord import SeqRecord
+
+    rec = SeqRecord(Seq("A" * n), id="XX000001.1", description="a gene")
+    rec.features.append(SeqFeature(FeatureLocation(0, n), type="CDS", qualifiers={"gene": ["H"]}))
+    return rec
+
+
+def test_annotated_feature_of_250_nt_is_too_short_with_the_default_minimum():
+    from wildphylo.stages.curate import extract_locus
+
+    locus = {"aliases": ["H"], "expected_length": 1824}  # no min_usable_length
+    _, how = extract_locus(_annotated_record(250), locus, {})
+    assert how.endswith("_too_short"), how
+
+
+def test_annotated_feature_of_300_nt_is_not_too_short_with_the_default_minimum():
+    from wildphylo.stages.curate import extract_locus
+
+    locus = {"aliases": ["H"], "expected_length": 1824}
+    _, how = extract_locus(_annotated_record(300), locus, {})
+    assert not how.endswith("_too_short"), how
+
+
+def test_fetch_query_uses_300_when_min_length_is_left_out():
+    from wildphylo.stages.fetch import build_query
+
+    cfg = {"fetch": {"taxid": 11232}}
+    assert "300:" in build_query(cfg), build_query(cfg)
+
+
 # --- keys nothing reads, removed under DR-016 (2026-12-30) -------------------
 
 

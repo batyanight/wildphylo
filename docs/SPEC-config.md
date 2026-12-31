@@ -73,12 +73,12 @@ Column meaning. Required: "V" validate() enforces it, "S" the Snakefile indexes 
 |---|---|---|---|---|---|
 | `fetch.taxid` | int | V | none | positive int | config.py:111; fetch.py:42 (`txid<N>[Organism:exp]`) |
 | `fetch.query_filter` | string | no | none | a boolean fragment. A value starting `AND `, `NOT ` or `OR ` is appended as is, anything else is joined with AND | fetch.py:43-48 |
-| `fetch.min_length` | int | no | 200 | any | fetch.py:40 |
+| `fetch.min_length` | int | no | 300 (was 200 before 2026-12-30, DR-023) | any | fetch.py:40 |
 | `fetch.max_length` | int | no | 50000 | any | fetch.py:41 |
 | `fetch.batch_size` | int | no | 200 | any | fetch.py:290 |
 | `fetch.max_records` | int | no | no cap | int >= 1, not bool | config.py:113-123. Always warns when set. |
 
-Defect: the template sets `min_length: 300` (template line 23); the code default is 200. A config that omits the key does not get what the template shows.
+The template sets `min_length: 300` and the code default is now 300 as well (DR-023, 2026-12-30). It was 200.
 
 `fetch.max_records` makes a capped fetch (GLOSSARY): a smoke dataset, never an analysis.
 
@@ -93,14 +93,14 @@ Keys of `locus`, and of each entry of `loci`:
 | `name` | string | S | none | unique across `loci` (config.py:164) | Snakefile:84-88; becomes the `{locus}` wildcard |
 | `aliases` | list of strings | V | none | at least one | config.py:254, :269; curate.py:115 |
 | `expected_length` | int | no | none | any | curate.py:127, :158, :482, :661; config.py:286 |
-| `min_usable_length` | int | no | 300 at curate.py:177 and :507, but 0 at :159 | any | curate.py:159, :177, :507 |
+| `min_usable_length` | int | no | 300 on all three paths (DR-023, 2026-12-30; the annotation-extraction path used 0) | any | curate.py:159, :177, :507 |
 | `length_tolerance` | float | no | 0.15 | any | curate.py:161 |
 | `annotation_overlength_tolerance` | float | no | 0.02 | any | curate.py:142 |
 | `coordinate_reference.accession` | string or null | no | null | any | Warns when unset (config.py:294-299). `wildphylo auspice entropy` uses it as the coordinate reference when a sequence with that accession, with or without its version, is in the alignment; otherwise it logs a warning naming the accession and uses the least-gapped sequence. An explicit `--reference` wins; `--auto-reference` ignores it. With `loci`, the entry named by `--locus` is read (wildphylo#15, home#582). |
 | `coordinate_reference.cds` | `[start, end]` | no | null | two ints, span a multiple of 3 | validate() only (config.py:274-293). Error if the span is not a multiple of 3 or the pair is not integers. A list of any other length (for example three elements) is silently ignored (config.py:276, `len(cds) == 2`). |
 | `product`, `coordinate_reference.strain`, `coordinate_reference.lineage` | string | no | not read | Defect list A |
 
-Defect in the code: `min_usable_length` has two defaults. curate.py:177 and :507 use 300 and curate.py:159 uses 0. The three sites sit on distinct paths. curate.py:159 is the annotation-extraction branch, reached only inside `if expected:`; with the default 0 the `_too_short` tag can never fire. curate.py:177 is the description plus length-heuristic fallback. curate.py:507 is the post-extraction short-record flag, applied to every config. With several loci a record is excluded only when none of its loci is within bounds; otherwise the out-of-bounds sequence is dropped from that locus's FASTA alone. A config that omits the key therefore gets no too-short annotation tag but does get the 300-nt exclusion.
+Fixed 2026-12-30 (DR-023): `min_usable_length` had two defaults, 300 at curate.py:177 and :507 and 0 at curate.py:159, the annotation-extraction branch, where the `_too_short` tag could never fire. All three now use one private constant, 300. A pathogen-repo config that left the key out gets the new default on that path.
 
 Two more hardcoded length rules in curate.py. The `needs_review` flag `length_implausible` uses a fixed 1.15 times `expected_length` cap (curate.py:515), independent of `length_tolerance` and `annotation_overlength_tolerance`. It and the short-record flag (:507-517) apply to every config, with the multi-locus rule above.
 
@@ -493,7 +493,7 @@ What each key does:
 | `subsample.*` | Target tips, year bin width and seed for the stratified subset sent to BEAST. |
 | `nextstrain.build_name` | The Auspice dataset name, and so the URL. |
 
-Template against code: besides the three differences recorded above (`fetch.min_length`, `imprecise_date_policy`, `max_gap_fraction`), template `threads: AUTO` is unread, and `max_ambiguity_fraction` 0.05 and `min_identity` 0.80 match the code.
+Template against code: besides the three differences recorded above (`fetch.min_length` is now settled, DR-023; `imprecise_date_policy`, `max_gap_fraction`), and `max_ambiguity_fraction` 0.05 and `min_identity` 0.80 match the code.
 
 What the minimal config leaves on by default: the discrete trait is off (`enabled` absent), the date-randomisation test is off, the temporal gate stops on failure, tree search is full (not `-fast`), the date policy is `midpoint`, the clock prior is centred on the measured slope, and `tree.ufboot` and `tree.alrt` are omitted, so no branch support is computed. For a real analysis add `tree.ufboot`, `tree.alrt`, `hosts.wild_groups`, `locus.expected_length` and a `coordinate_reference`, and decide `dates.imprecise_date_policy` explicitly.
 

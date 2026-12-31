@@ -1283,3 +1283,46 @@ When a pathogen needs exclusion, implement it where `interval` is acted on
 allow the value in `_date_policy_error`, in the template comment and in
 `SPEC-config.md`. The date-policy recommendation in `datepolicy.py` can still
 name `exclude`; it is advice and does not change a config.
+
+
+---
+
+## DR-023 — Length defaults match the template: 300 for `fetch.min_length` and `locus.min_usable_length`
+
+**Status:** accepted
+**Applies to:** `fetch.min_length`, `locus.min_usable_length` (and the same key per `loci` entry), `wildphylo fetch`, `wildphylo curate`
+**Decided by:** owner's ruling, home#582, 2026-12-30; `_DEFAULT_MIN_LENGTH` in `wildphylo/stages/fetch.py` and `_DEFAULT_MIN_USABLE_LENGTH` in `wildphylo/stages/curate.py`, tested in `tests/test_clear_failures.py`
+
+### Decision
+
+Decided 2026-12-30, owner's ruling, home#582. A config that leaves out
+`fetch.min_length` gets 300 (it got 200). A config that leaves out
+`min_usable_length` gets 300 on every extraction path (the annotation path got 0,
+so the `_too_short` tag could never fire there). Each default is one private
+constant, so the template and the code state the same number.
+
+### Why
+
+The template already showed 300 for both, so a config derived from it and
+trimmed did not get what the template said. A minimum of 0 on one path made the
+check a no-op on exactly the path that trusts the feature annotation.
+
+### What changed for configs
+
+Every shipped config sets both keys, so no shipped build moves. A config in a
+pathogen repo that left either key out gets the new default: its fetch query
+asks for sequences of 300 nt or more, and an annotated feature under 300 nt is
+tagged `_too_short`. Look at those configs again and set the key explicitly if
+the old behaviour was intended.
+
+### Not done
+
+- Keeping 200 for `fetch.min_length` and changing the template. 300 is the
+  figure the template and the other two extraction paths already use.
+- A validation warning for a missing key. The default is now the template's, so
+  a missing key does what the template shows.
+
+### How to revisit
+
+For a pathogen with short informative sequences, set the key in its config. The
+defaults change again only with a new decision record.

@@ -31,6 +31,9 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+# `locus.min_usable_length` when the config leaves it out: the template's value (DR-023).
+_DEFAULT_MIN_USABLE_LENGTH = 300
+
 
 # --- GenBank feature reading ------------------------------------------------
 
@@ -156,7 +159,7 @@ def extract_locus(
             tol = float(locus.get("annotation_overlength_tolerance", 0.02))
             if len(seq) > expected * (1 + tol):
                 how = f"{how}_overlength"
-            elif len(seq) < locus.get("min_usable_length", 0):
+            elif len(seq) < locus.get("min_usable_length", _DEFAULT_MIN_USABLE_LENGTH):
                 how = f"{how}_too_short"
         return seq, how
 
@@ -174,7 +177,7 @@ def extract_locus(
         return "", ""
     tol = float(locus.get("length_tolerance", 0.15))
     lo_full, hi_full = expected * (1 - tol), expected * (1 + tol)
-    min_usable = locus.get("min_usable_length", 300)
+    min_usable = locus.get("min_usable_length", _DEFAULT_MIN_USABLE_LENGTH)
     n = len(record.seq)  # type: ignore[arg-type]  # a parsed GenBank record always has a sequence
     if lo_full <= n <= hi_full:
         return str(record.seq), "length_heuristic_full"
@@ -504,7 +507,7 @@ def _curate(args: argparse.Namespace, cfg: dict[str, Any], gb: Path, out_dir: Pa
     length_flags: list[tuple[str, pd.Series, str]] = []
     for locus in loci:
         name = locus["name"]
-        min_len = locus.get("min_usable_length", 300)
+        min_len = locus.get("min_usable_length", _DEFAULT_MIN_USABLE_LENGTH)
         expected = locus.get("expected_length")
         short = df[f"has_{name}"] & (df[f"{name}_length"] < min_len)
         length_flags.append((name, short, f"{name}_shorter_than_{min_len}nt"))

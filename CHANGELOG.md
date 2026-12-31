@@ -9,6 +9,14 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Config
 
+* Two defaults now match the template. `fetch.min_length`, when left out, is
+  300, not 200. `locus.min_usable_length`, when left out, is 300 on the
+  annotation-extraction path too, where it was 0, so a feature under 300 nt
+  is now tagged `_too_short` there as it already was on the other two paths.
+  Every shipped config sets both keys, so no shipped build moves. A config in a
+  pathogen repo that leaves either key out gets the new default and should be
+  looked at again (wildphylo#15, "Checks that cannot fire" and "Numeric and
+  template drift"; DR-023).
 * New optional key `nextstrain.acknowledgement` (a string). Every Auspice
   dataset description now ends with an acknowledgement, after the gate
   verdicts. Left out or blank, it is the README's text under "Acknowledgement of
