@@ -474,7 +474,7 @@ def test_a_multi_locus_compare_works_for_the_alphabetically_first_locus_too(tmp_
 def test_no_matching_previous_locus_is_a_note_not_a_guess(tmp_path):
     """The previous build has only other loci: say the TMRCA was not compared."""
     root = tmp_path / "builds" / "btv"
-    _locus_build(root, "20260101", {"seg10": 1850.0, "seg3": 1900.0})
+    _locus_build(root, "20260101", {"seg10": 1850.0, "seg6": 1900.0})
     _locus_build(root, "20260201", {"seg10": 1851.0, "seg2": 1999.0})
     out_json = tmp_path / "cmp.json"
     argv = ["gates", "compare", "--config", str(BTV_CONFIG), "--locus", "seg2"]
@@ -510,3 +510,400 @@ def test_an_unreadable_explicit_previous_is_an_error_not_a_reroute(tmp_path):
     bad.write_text("{not json")
     argv = ["gates", "compare", "--builds-dir", str(root), "--current", str(cur)]
     assert cli.main([*argv, "--previous", str(bad)]) == 1
+
+
+# --- a multi-locus build compared in one invocation (home#536) ----------------
+
+
+def _compare_all_loci(tmp_path, before, after, extra=None, seg6=(1900.0, 1900.5)):
+    """Run `gates compare` on btv with no --locus; return (exit code, report).
+
+    ``seg6`` is seg6's root date in the previous and the current build; None
+    leaves that build without a seg6 dataset.
+    """
+    before = {**before, **({"seg6": seg6[0]} if seg6[0] is not None else {})}
+    after = {**after, **({"seg6": seg6[1]} if seg6[1] is not None else {})}
+    root = tmp_path / "builds" / "btv"
+    old, new = _locus_build(root, "20260101", before), _locus_build(root, "20260201", after)
+    extra = extra or {}
+    for build, per_locus in ((old, extra.get("before")), (new, extra.get("after"))):
+        for rel, doc in (per_locus or {}).items():
+            (build / rel).parent.mkdir(parents=True, exist_ok=True)
+            (build / rel).write_text(json.dumps(doc))
+    out_json = tmp_path / "cmp.json"
+    argv = ["gates", "compare", "--config", str(BTV_CONFIG)]
+    argv += ["--build-dir", str(root / "20260201"), "--out-json", str(out_json)]
+    return cli.main(argv), json.loads(out_json.read_text())
+
+
+def test_a_multi_locus_compare_needs_no_locus_flag_and_covers_every_locus(tmp_path):
+    rc, doc = _compare_all_loci(
+        tmp_path, {"seg10": 1850.0, "seg2": 1998.0}, {"seg10": 1851.0, "seg2": 1999.0}
+    )
+    assert rc == 0
+    messages = [f["message"] for f in doc["findings"] if f["area"] == "tmrca"]
+    assert any("1850.0 -> 1851.0" in m for m in messages)
+    assert any("1998.0 -> 1999.0" in m for m in messages)
+    assert doc["loci"] == {"seg10": "ok", "seg2": "ok", "seg6": "ok"}
+    assert doc["verdict"] == "ok"
+
+
+def test_a_regression_in_any_one_locus_of_a_multi_locus_build_is_reported(tmp_path):
+    """seg2's root moves 40 years and seg10's does not: the build is a regression (home#549)."""
+    rc, doc = _compare_all_loci(
+        tmp_path, {"seg10": 1850.0, "seg2": 1998.0}, {"seg10": 1850.5, "seg2": 1958.0}
+    )
+    assert doc["verdict"] == "regression"
+    assert doc["loci"] == {"seg10": "ok", "seg2": "regression", "seg6": "ok"}
+    hit = [f for f in doc["findings"] if f["level"] == "error"]
+    assert [f["locus"] for f in hit] == ["seg2"]
+    assert rc == 1
+
+
+def test_a_regression_in_the_other_locus_is_reported_too(tmp_path):
+    """The roll-up does not depend on which locus comes first."""
+    rc, doc = _compare_all_loci(
+        tmp_path, {"seg10": 1850.0, "seg2": 1998.0}, {"seg10": 1800.0, "seg2": 1998.5}
+    )
+    assert doc["loci"] == {"seg10": "regression", "seg2": "ok", "seg6": "ok"}
+    assert doc["verdict"] == "regression"
+    assert rc == 1
+
+
+def test_a_gate_verdict_that_dropped_in_one_locus_is_charged_to_that_locus(tmp_path):
+    extra = {
+        "before": {"temporal/seg2_temporal_signal.json": real_temporal("pass", 0.8, 1e-3)},
+        "after": {"temporal/seg2_temporal_signal.json": real_temporal("fail", 0.1, 1e-3)},
+    }
+    rc, doc = _compare_all_loci(
+        tmp_path, {"seg10": 1850.0, "seg2": 1998.0}, {"seg10": 1850.5, "seg2": 1998.5}, extra
+    )
+    assert doc["loci"]["seg2"] == "regression"
+    assert doc["loci"]["seg10"] == "ok"
+    assert rc == 1
+
+
+def _seg6_findings(doc):
+    return [f for f in doc["findings"] if f.get("locus") == "seg6"]
+
+
+def test_a_locus_that_lost_its_dataset_is_a_regression(tmp_path):
+    """Present before and absent now: the locus and the build regress, exit 1 (home#559)."""
+    rc, doc = _compare_all_loci(
+        tmp_path,
+        {"seg10": 1850.0, "seg2": 1998.0},
+        {"seg10": 1850.5, "seg2": 1998.5},
+        seg6=(1900.0, None),
+    )
+    assert doc["loci"] == {"seg10": "ok", "seg2": "ok", "seg6": "regression"}
+    assert doc["verdict"] == "regression"
+    seg6 = _seg6_findings(doc)
+    assert [f["level"] for f in seg6] == ["error"]
+    assert "previous build had a dataset for seg6" in seg6[0]["message"]
+    assert "current build has none" in seg6[0]["message"]
+    assert "no time-scaled tree in either build" not in seg6[0]["message"]
+    assert rc == 1
+
+
+def test_a_locus_that_is_new_in_the_current_build_is_only_a_note(tmp_path):
+    """Absent before and present now: a note, and the locus stays ok."""
+    rc, doc = _compare_all_loci(
+        tmp_path,
+        {"seg10": 1850.0, "seg2": 1998.0},
+        {"seg10": 1850.5, "seg2": 1998.5},
+        seg6=(None, 1900.0),
+    )
+    assert [f["level"] for f in _seg6_findings(doc)] == ["note"]
+    assert doc["loci"]["seg6"] == "ok"
+    assert doc["verdict"] == "ok"
+    assert rc == 0
+
+
+def test_a_locus_with_no_dataset_in_either_build_is_only_a_note(tmp_path):
+    rc, doc = _compare_all_loci(
+        tmp_path,
+        {"seg10": 1850.0, "seg2": 1998.0},
+        {"seg10": 1850.5, "seg2": 1998.5},
+        seg6=(None, None),
+    )
+    seg6 = _seg6_findings(doc)
+    assert [f["level"] for f in seg6] == ["note"]
+    assert "no time-scaled tree in either build" in seg6[0]["message"]
+    assert doc["loci"]["seg6"] == "ok"
+    assert doc["verdict"] == "ok"
+    assert rc == 0
+
+
+def test_a_locus_is_never_compared_with_another_locus_s_dataset(tmp_path):
+    """Previous build: seg10 only. Current: seg2 only. seg2 has no past; seg10 lost its dataset."""
+    rc, doc = _compare_all_loci(tmp_path, {"seg10": 1850.0}, {"seg2": 1998.0}, seg6=(None, None))
+    assert doc["loci"] == {"seg10": "regression", "seg2": "ok", "seg6": "ok"}
+    seg2 = [f for f in doc["findings"] if f.get("locus") == "seg2" and f["area"] == "tmrca"]
+    assert [f["level"] for f in seg2] == ["note"]
+    assert "148" not in seg2[0]["message"]
+    seg10 = [f for f in doc["findings"] if f.get("locus") == "seg10" and f["level"] == "error"]
+    assert "previous build had a dataset for seg10" in seg10[0]["message"]
+    assert rc == 1
+
+
+def _compare_with_unreadable_seg6(tmp_path, *, seg6_before, seg6_after):
+    """Run the compare with seg6's dataset in a build replaced by malformed JSON.
+
+    ``seg6_before`` and ``seg6_after`` are "ok", "broken" or None (no file).
+    """
+    root = tmp_path / "builds" / "btv"
+    roots = {"seg10": 1850.0, "seg2": 1998.0, "seg6": 1900.0}
+    builds = []
+    for date, state in (("20260101", seg6_before), ("20260201", seg6_after)):
+        b = _locus_build(root, date, roots)
+        f = b / "auspice" / "btv-phylodynamics_seg6.json"
+        if state is None:
+            f.unlink()
+        elif state == "broken":
+            f.write_text("{not json")
+        builds.append(b)
+    out_json = tmp_path / "cmp.json"
+    argv = ["gates", "compare", "--config", str(BTV_CONFIG)]
+    argv += ["--build-dir", str(builds[1]), "--out-json", str(out_json)]
+    return cli.main(argv), json.loads(out_json.read_text())
+
+
+def test_an_unreadable_previous_dataset_does_not_hide_a_lost_locus(tmp_path):
+    """The file existing, not parsing, decides whether the build had a dataset."""
+    rc, doc = _compare_with_unreadable_seg6(tmp_path, seg6_before="broken", seg6_after=None)
+    assert doc["loci"]["seg6"] == "regression"
+    assert doc["verdict"] == "regression"
+    assert "previous build had a dataset for seg6" in _seg6_findings(doc)[0]["message"]
+    assert rc == 1
+
+
+def test_an_unreadable_current_dataset_says_it_cannot_be_read(tmp_path):
+    rc, doc = _compare_with_unreadable_seg6(tmp_path, seg6_before="ok", seg6_after="broken")
+    seg6 = _seg6_findings(doc)
+    assert doc["loci"]["seg6"] == "regression"
+    assert "btv-phylodynamics_seg6.json" in seg6[0]["message"]
+    assert "cannot be read" in seg6[0]["message"]
+    assert "has none" not in seg6[0]["message"]
+    assert rc == 1
+
+
+def test_an_unreadable_previous_dataset_is_a_note_that_says_so(tmp_path):
+    rc, doc = _compare_with_unreadable_seg6(tmp_path, seg6_before="broken", seg6_after="ok")
+    seg6 = _seg6_findings(doc)
+    assert [f["level"] for f in seg6] == ["note"]
+    assert "previous dataset" in seg6[0]["message"]
+    assert "btv-phylodynamics_seg6.json" in seg6[0]["message"]
+    assert "could not be read" in seg6[0]["message"]
+    assert "only one build" not in seg6[0]["message"]
+    assert doc["loci"]["seg6"] == "ok"
+    assert doc["verdict"] == "ok"
+    assert rc == 0
+
+
+def test_r_squared_is_compared_for_each_locus_with_its_locus_tag(tmp_path):
+    """seg2's R^2 collapses with its verdict unchanged; seg10 is steady. The warning is seg2's."""
+    steady = real_temporal("pass", 0.8, 1e-3)
+    extra = {
+        "before": {
+            "temporal/seg2_temporal_signal.json": steady,
+            "temporal/seg10_temporal_signal.json": steady,
+        },
+        "after": {
+            "temporal/seg2_temporal_signal.json": real_temporal("pass", 0.05, 1e-3),
+            "temporal/seg10_temporal_signal.json": steady,
+        },
+    }
+    _rc, doc = _compare_all_loci(
+        tmp_path, {"seg10": 1850.0, "seg2": 1998.0}, {"seg10": 1850.5, "seg2": 1998.5}, extra
+    )
+    warns = [f for f in doc["findings"] if f["area"] == "temporal" and f["level"] == "warn"]
+    assert [f["locus"] for f in warns] == ["seg2"]
+    assert "R^2" in warns[0]["message"]
+    assert doc["loci"] == {"seg10": "ok", "seg2": "review", "seg6": "ok"}
+
+
+def test_a_single_locus_report_keeps_its_old_shape(tmp_path):
+    root = tmp_path / "cdv"
+    make_build(root, "20261001", accs=["A"])
+    make_build(root, "20261101", accs=["A"])
+    out_json = tmp_path / "cmp.json"
+    argv = ["gates", "compare", "--builds-dir", str(root), "--out-json", str(out_json)]
+    assert cli.main(argv) == 0
+    doc = json.loads(out_json.read_text())
+    assert "loci" not in doc
+    assert all("locus" not in f for f in doc["findings"])
+
+
+# --- a locus removed from the config is a regression (DR-018, home#565) -------
+
+_BEFORE = {"seg10": 1850.0, "seg2": 1998.0}
+_AFTER = {"seg10": 1850.5, "seg2": 1998.5}
+_DATASET_PREFIX = "auspice/btv-phylodynamics_"
+
+
+def _compare_with_extra_before(tmp_path, names):
+    """Compare btv builds where the previous build also holds the files ``names``."""
+    extra = {"before": {name: auspice(1900.0) for name in names}}
+    return _compare_all_loci(tmp_path, _BEFORE, _AFTER, extra=extra, seg6=(1900.0, 1900.5))
+
+
+@pytest.mark.parametrize("removed", ["seg9", "seg3"])
+def test_a_locus_removed_from_the_config_is_a_regression(tmp_path, removed):
+    """seg9 is in no config; seg3 is listed but not analysed. Both left the build."""
+    rc, doc = _compare_with_extra_before(tmp_path, [f"{_DATASET_PREFIX}{removed}.json"])
+    assert doc["verdict"] == "regression"
+    assert doc["loci"][removed] == "regression"
+    hits = [f for f in doc["findings"] if f.get("locus") == removed]
+    assert [f["level"] for f in hits] == ["error"]
+    assert f"previous build had a dataset for {removed}" in hits[0]["message"]
+    assert rc == 1
+
+
+@pytest.mark.parametrize(
+    "sidecar",
+    [
+        "btv-phylodynamics_root-sequence.json",
+        "btv-phylodynamics_tip-frequencies.json",
+        "btv-phylodynamics_measurements.json",
+        "btv-phylodynamics_seg9_root-sequence.json",
+        "btv-phylodynamics_seg2_tip-frequencies.json",
+        "btv-phylodynamics_seg2.20260105-101500.bak.json",
+        "btv-phylodynamics_seg9.20260105-101500.bak.json",
+    ],
+)
+def test_a_sidecar_file_of_the_previous_build_is_not_a_regression(tmp_path, sidecar):
+    rc, doc = _compare_with_extra_before(tmp_path, [f"auspice/{sidecar}"])
+    assert doc["verdict"] == "ok"
+    assert set(doc["loci"]) == {"seg10", "seg2", "seg6"}
+    assert rc == 0
+
+
+@pytest.mark.parametrize(
+    "stray",
+    ["auspice/other-build_seg9.json", "auspice/notes.json", "auspice/btv-phylodynamics.json"],
+)
+def test_a_file_that_is_not_a_dataset_of_this_build_is_not_a_regression(tmp_path, stray):
+    rc, doc = _compare_with_extra_before(tmp_path, [stray])
+    assert doc["verdict"] == "ok"
+    assert rc == 0
+
+
+def test_a_removed_locus_gets_its_own_verdict_and_fails_the_exit_code(tmp_path):
+    """The removed locus has its own verdict in `loci`, and the exit code is 1."""
+    rc, doc = _compare_with_extra_before(tmp_path, [f"{_DATASET_PREFIX}seg9.json"])
+    assert doc["loci"] == {"seg10": "ok", "seg2": "ok", "seg6": "ok", "seg9": "regression"}
+    assert rc == 1
+
+
+def test_a_single_locus_build_ignores_other_files_in_the_previous_auspice(tmp_path):
+    root = tmp_path / "cdv"
+    make_build(root, "20261001", accs=["A"], tmrca=1900.0)
+    (root / "20261001" / "auspice" / "cdv_seg9.json").write_text(json.dumps(auspice(1900.0)))
+    make_build(root, "20261101", accs=["A"], tmrca=1900.5)
+    out_json = tmp_path / "cmp.json"
+    argv = ["gates", "compare", "--builds-dir", str(root), "--out-json", str(out_json)]
+    assert cli.main(argv) == 0
+    assert "loci" not in json.loads(out_json.read_text())
+
+
+def _compare_after_loci_were_dropped(tmp_path, kept, before, extra_argv=()):
+    """btv config with only ``kept`` analysed; the previous build holds datasets for ``before``."""
+    cfg = yaml.safe_load(BTV_CONFIG.read_text())
+    for item in cfg["loci"]:
+        item["analyse"] = item["name"] in kept
+    config = tmp_path / "btv-fewer.yaml"
+    config.write_text(yaml.safe_dump(cfg))
+    root = tmp_path / "builds" / cfg["id"]
+    _locus_build(root, "20260101", dict.fromkeys(before, 1850.0))
+    cur = make_build(root, "20260201", accs=["A"])
+    (cur / "auspice").mkdir(exist_ok=True)
+    for locus in kept:
+        name = "btv-phylodynamics" if len(kept) == 1 else f"btv-phylodynamics_{locus}"
+        (cur / "auspice" / f"{name}.json").write_text(json.dumps(auspice(1850.5)))
+    out_json = tmp_path / "cmp.json"
+    argv = ["gates", "compare", "--config", str(config), "--build-dir", str(cur)]
+    argv += ["--out-json", str(out_json), *extra_argv]
+    return cli.main(argv), json.loads(out_json.read_text())
+
+
+def test_going_down_to_one_locus_reports_the_locus_that_left(tmp_path):
+    """Previous seg2 and seg10, the current config analyses seg2 only (home#565)."""
+    rc, doc = _compare_after_loci_were_dropped(tmp_path, ["seg2"], ["seg2", "seg10"])
+    assert doc["verdict"] == "regression"
+    errors = [f for f in doc["findings"] if f["level"] == "error"]
+    assert len(errors) == 1
+    assert "seg10" in errors[0]["message"]
+    assert "seg2" not in errors[0]["message"]
+    assert rc == 1
+    # A single-locus report keeps its shape: the locus is named in the message only.
+    assert "loci" not in doc
+    assert all("locus" not in f for f in doc["findings"])
+
+
+def test_going_down_from_three_loci_to_one_names_each_locus_that_left(tmp_path):
+    rc, doc = _compare_after_loci_were_dropped(tmp_path, ["seg2"], ["seg2", "seg6", "seg10"])
+    messages = [f["message"] for f in doc["findings"] if f["level"] == "error"]
+    assert len(messages) == 2
+    assert "seg6" in messages[0] + messages[1] and "seg10" in messages[0] + messages[1]
+    assert rc == 1
+
+
+def test_a_single_locus_build_with_no_other_dataset_before_stays_clean(tmp_path):
+    rc, doc = _compare_after_loci_were_dropped(tmp_path, ["seg2"], ["seg2"])
+    assert doc["verdict"] == "ok"
+    assert rc == 0
+
+
+# --- the scan also runs with --previous and --locus (home#565) -----------------
+
+
+def _previous_file(tmp_path, tmrca=1998.0):
+    p = tmp_path / "prev-dataset.json"
+    p.write_text(json.dumps(auspice(tmrca)))
+    return str(p)
+
+
+def _errors(doc):
+    return [f["message"] for f in doc["findings"] if f["level"] == "error"]
+
+
+def test_a_removed_locus_is_caught_with_previous_on_a_single_locus_config(tmp_path):
+    rc, doc = _compare_after_loci_were_dropped(
+        tmp_path, ["seg2"], ["seg2", "seg10"], ["--previous", _previous_file(tmp_path, 1850.0)]
+    )
+    assert len(_errors(doc)) == 1 and "seg10" in _errors(doc)[0]
+    assert "loci" not in doc and all("locus" not in f for f in doc["findings"])
+    assert rc == 1
+
+
+def test_a_removed_locus_is_caught_with_locus_on_a_multi_locus_config(tmp_path):
+    rc, doc = _compare_all_loci_with_locus(tmp_path, ["--locus", "seg2"])
+    assert len(_errors(doc)) == 1 and "seg9" in _errors(doc)[0]
+    assert doc["verdict"] == "regression"
+    assert rc == 1
+
+
+def test_locus_does_not_report_a_locus_that_is_still_in_the_config(tmp_path):
+    """seg6 and seg10 are in the config and in both builds; only seg9 left."""
+    _, doc = _compare_all_loci_with_locus(tmp_path, ["--locus", "seg2"])
+    assert not any("seg6" in m or "seg10" in m for m in _errors(doc))
+
+
+def test_a_removed_locus_is_caught_with_locus_and_previous_together(tmp_path):
+    rc, doc = _compare_all_loci_with_locus(
+        tmp_path, ["--locus", "seg2", "--previous", _previous_file(tmp_path)]
+    )
+    assert len(_errors(doc)) == 1 and "seg9" in _errors(doc)[0]
+    assert rc == 1
+
+
+def _compare_all_loci_with_locus(tmp_path, extra_argv):
+    """btv (seg2, seg6, seg10 analysed); the previous build also holds a seg9 dataset."""
+    root = tmp_path / "builds" / "btv"
+    before = {"seg2": 1998.0, "seg6": 1900.0, "seg10": 1850.0, "seg9": 1800.0}
+    _locus_build(root, "20260101", before)
+    _locus_build(root, "20260201", {"seg2": 1998.5, "seg6": 1900.5, "seg10": 1850.5})
+    out_json = tmp_path / "cmp.json"
+    argv = ["gates", "compare", "--config", str(BTV_CONFIG), "--build-dir"]
+    argv += [str(root / "20260201"), "--out-json", str(out_json), *extra_argv]
+    return cli.main(argv), json.loads(out_json.read_text())

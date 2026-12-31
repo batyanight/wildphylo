@@ -961,6 +961,11 @@ in `_template.yaml` and `SPEC-config.md` in the same change.
 
 ## DR-017 — `rule all` requests the build comparison for an unblocked single-locus config
 
+Update 2026-12-30 (home#536, home#549): the comparison is requested for an
+unblocked multi-locus config too. `gates compare` compares every locus in one
+run, and a regression in any one locus makes the build a regression; the
+per-locus verdicts stay in `build_comparison.json` under `loci`.
+
 Decided by Batya on 2026-12-29 (home#535, wildphylo#12 fault 2): option 1, the
 comparison is part of the default run, so "every rebuild is compared to the
 previous one" no longer depends on someone naming `snakemake publish`.
@@ -997,6 +1002,71 @@ A failing comparison (verdict `regression`) makes the run exit non-zero. If that
 proves too noisy, run the gate with `--exit-zero` in the `publish` rule (option 3
 in home#535); the record is still written. Requesting the comparison for a
 partial build is a change to `select_targets` and to `rule publish`'s input.
+
+## DR-018 — A locus that loses its dataset between builds is a regression
+
+Decided by Batya on 2026-12-30 (home#559, with home#549): option 1, regression.
+When a locus had an Auspice dataset in the previous build and has none in the
+current build, `gates compare` gives that locus the verdict `regression`, so the
+build's verdict is `regression`, the comparison exits 1 and `publish dataset`
+refuses. A locus that is new in the current build, or has no dataset in either
+build, stays a note.
+
+### Why
+
+A locus leaving a build takes every sequence of that locus with it, which is the
+case the standing rule exists for: a lost sequence or a moved TMRCA is a
+regression until explained. By home#549 any regressed locus fails the build.
+Whether a build has a dataset is decided by the file existing, not by its
+parsing, so a corrupt previous file cannot hide a lost locus.
+
+### Cost of the alternative
+
+A review verdict or a note exits 0, so nothing stops a release unless someone
+reads the report; a whole locus could leave a build and the verdict stay `ok`.
+
+### Pitfalls
+
+A locus taken out of the config's analysed loci is also a regression (decided and
+added to this record on 2026-12-30, home#565): the comparison looks for datasets of
+the previous build that no current locus owns, and each is a regression, whether
+the current build has several loci or one. A file in the previous build's
+`auspice/` counts as a locus's dataset only when it is named
+`<build_name>_<locus>.json`, `<locus>` is no current locus, the name does not end
+in `.bak.json` (the backups `auspice entropy` writes) and `<locus>` is not an
+Auspice sidecar (`root-sequence`, `tip-frequencies` or `measurements`, bare or
+after a locus name and an underscore). The previous config is
+not kept, so the file name is all there is to go on. A locus that is still
+analysed and whose dataset failed to build is a regression too, and needs the same
+explaining or `--exit-zero` as any other.
+
+The scan runs whenever `--build-dir` and `--config` are given, with or without
+`--locus`, `--current` and `--previous`: a locus is owned when it is in the config's
+analysed loci, whether or not `--locus` selected it. In those modes (one dataset
+compared) the report keeps its single-locus shape, so the removed locus is named
+in the finding's message and the finding has no `locus` key. Without `--build-dir` the
+config is not read, the build name and the loci are unknown, and the scan does not run.
+
+What the rule cannot see:
+
+- A file of another build whose name begins with this build's name and an
+  underscore (for example `<build_name>_eu_seg2.json`) is read as a removed locus.
+- A locus whose name ends in a sidecar's name is skipped, and `config.py` puts no
+  rule on locus names.
+- A previous single-locus build beside a current multi-locus one, or a changed
+  `build_name`, hides every old dataset, and nothing is reported.
+- When the current build has one locus, its own previous dataset is compared only
+  if it is the only dataset in the previous build (the old single-dataset rule,
+  because the current file has no locus in its name). With several datasets before,
+  the surviving locus is not compared and the report does not say so.
+
+### How to revisit
+
+The rule is the branch in `_compare_locus_dataset` (`stages/gates.py`); lowering
+it to a warning is a change of its level there. Which files count as a removed
+locus's dataset is decided by `_removed_datasets` and `_dataset_locus`, and the
+backup name by `BACKUP_SUFFIX` in `stages/auspice.py`. The rule is tested in
+`tests/test_compare_builds.py`.
 
 ## DR-019 — A combined SH-aLRT/UFboot label supports a node with its UFboot value
 

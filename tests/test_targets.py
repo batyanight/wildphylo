@@ -31,12 +31,10 @@ def _names(paths: list[str]) -> set[str]:
 COMPARE = str(LAYOUT.build_comparison())
 
 
-def test_all_loci_pass_multi_locus_withholds_comparison_with_a_note() -> None:
-    # gates compare exits 2 without --locus, so a requested comparison would
-    # fail the end of every multi-locus run (home#535). Update with the fix.
+def test_all_loci_pass_multi_locus_requests_comparison_and_datasets() -> None:
+    # gates compare covers every locus without --locus (home#536).
     sel = select_targets({"a": "pass", "b": "pass"}, _cfg(), LAYOUT)
-    assert COMPARE not in sel.targets
-    assert sel.note
+    assert COMPARE in sel.targets
     assert sel.blocked == []
     assert str(LAYOUT.auspice_dataset("x", "a")) in sel.targets
     assert str(LAYOUT.auspice_dataset("x", "b")) in sel.targets
@@ -59,7 +57,7 @@ def test_default_on_fail_is_stop() -> None:
 def test_one_locus_fails_on_fail_warn_passes_everything_through() -> None:
     sel = select_targets({"a": "pass", "b": "fail"}, _cfg("warn"), LAYOUT)
     assert sel.blocked == []
-    assert COMPARE not in sel.targets  # multi-locus, see above
+    assert COMPARE in sel.targets  # multi-locus, nothing blocked
     assert str(LAYOUT.auspice_dataset("x", "b")) in sel.targets
 
 
@@ -71,7 +69,6 @@ def test_every_locus_fails_on_fail_stop_requests_nothing() -> None:
 
 def test_single_locus_pass_requests_comparison_and_bare_dataset() -> None:
     sel = select_targets({"a": "pass"}, _cfg(), LAYOUT)
-    assert sel.note is None
     assert COMPARE in sel.targets
     assert str(LAYOUT.auspice_dataset("x")) in sel.targets
 
