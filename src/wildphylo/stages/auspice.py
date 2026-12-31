@@ -35,6 +35,23 @@ AuspiceNode = dict[str, Any]
 
 # --- auspice dataset -------------------------------------------------------
 
+# The default end of every dataset description: the first two paragraphs under
+# "Acknowledgement of originating and submitting laboratories" in README.md.
+# tests/test_auspice.py checks the README still contains them (DR-021).
+_DEFAULT_ACKNOWLEDGEMENT = (
+    "These analyses would not exist without the laboratories that collected the "
+    "samples, generated the sequences and submitted them to public databases, often "
+    "years before anyone asked a phylodynamic question of them. Sequence data is "
+    "not a free input: it is someone's fieldwork and someone's bench time.\n\n"
+    "If you publish on a build from this pipeline, read the submitting laboratories "
+    "off the build's accession list (`provenance.json`) and acknowledge them, cite "
+    "the publications associated with the sequences you relied on, and contact the "
+    "submitting laboratories of any sequence that is central to your conclusions "
+    "before you publish, so that the people who generated the data can be part of "
+    "the work built on it. Where a source's terms require that contact, it is a "
+    "condition and not a courtesy."
+)
+
 
 def parse_mcc(path: Path, tag: str | None = None) -> tuple[list[Node], str]:
     """Read a TreeAnnotator MCC tree into the flat node list, keeping every annotation.
@@ -461,6 +478,10 @@ def dataset(args: argparse.Namespace) -> int:
                 "Quantities downstream of a failed gate are not supported by "
                 "this analysis, whatever the figure shows."
             )
+    # The acknowledgement ends every description; a blank value is left out (DR-021).
+    ack = ns.get("acknowledgement")
+    desc.append("")
+    desc.append(ack.strip() if isinstance(ack, str) and ack.strip() else _DEFAULT_ACKNOWLEDGEMENT)
 
     doc: dict[str, Any] = {
         "version": "v2",

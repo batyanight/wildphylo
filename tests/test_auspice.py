@@ -22,10 +22,12 @@ import pytest
 import yaml
 
 from wildphylo import cli
+from wildphylo import config as cfgmod
 from wildphylo.layout import BuildLayout
 from wildphylo.stages import auspice
 
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_ACK = auspice._DEFAULT_ACKNOWLEDGEMENT  # noqa: SLF001
 
 
 MCC = """#NEXUS
@@ -597,3 +599,82 @@ def test_a_pooled_host_group_keeps_the_state_beast_reconstructed(build, tmp_path
 
     walk(tree)
     assert "procyonid" not in values
+
+
+# --- acknowledgement (#8, DR-021) ---------------------------------------------
+
+
+def _fixture_cfg():
+    return yaml.safe_load((ROOT / "tests" / "fixtures" / "configs" / "cdv-1200.yaml").read_text())
+
+
+def _ack_config(tmp_path, **ns_extra):
+    """The cdv-1200 fixture config with `nextstrain` keys added or replaced."""
+    cfg = _fixture_cfg()
+    cfg["nextstrain"].update(ns_extra)
+    path = tmp_path / "ack.yaml"
+    path.write_text(yaml.safe_dump(cfg))
+    return path
+
+
+def _description(build, tmp_path, run, *extra, config=None):
+    out = tmp_path / "a.json"
+    r = run(build, out, *extra, config=config)
+    assert r.returncode == 0, r.log[-1500:]
+    return json.loads(out.read_text())["meta"]["description"]
+
+
+def test_the_default_acknowledgement_ends_the_description(build, tmp_path, run):
+    desc = _description(build, tmp_path, run)
+    assert desc.endswith("\n\n" + DEFAULT_ACK)
+
+
+def test_the_config_acknowledgement_replaces_the_default(build, tmp_path, run):
+    cfg = _ack_config(tmp_path, acknowledgement="Sequences: GenBank. No data use terms.")
+    desc = _description(build, tmp_path, run, config=cfg)
+    assert desc.endswith("\n\nSequences: GenBank. No data use terms.")
+    assert DEFAULT_ACK not in desc
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\n \t\n", None])
+def test_a_blank_acknowledgement_counts_as_left_out(build, tmp_path, run, blank):
+    cfg = _ack_config(tmp_path, acknowledgement=blank)
+    desc = _description(build, tmp_path, run, config=cfg)
+    assert desc.endswith("\n\n" + DEFAULT_ACK)
+
+
+def test_the_acknowledgement_comes_after_the_gate_verdicts(build, tmp_path, run):
+    """The description as it was before, byte for byte, then a blank line and the text."""
+    g = tmp_path / "trait_signal.json"
+    g.write_text(json.dumps({"verdict": "pass", "reasons": ["AI p=0.001"]}))
+    cfg = _ack_config(tmp_path, acknowledgement="ACK TEXT", description="Own text.")
+    desc = _description(build, tmp_path, run, "--gates", str(g), config=cfg)
+    name, _, note = auspice.gate_summary([g])[0]
+    assert desc == (
+        f"Own text.\n\n**Gate verdicts for this build**\n- {name}: **pass** — {note}\n\nACK TEXT"
+    )
+
+
+@pytest.mark.parametrize("bad", [["a list"], 7, {"k": "v"}, True])
+def test_a_wrong_type_acknowledgement_is_refused_by_name(bad):
+    cfg = _fixture_cfg()
+    cfg["nextstrain"]["acknowledgement"] = bad
+    errors, _ = cfgmod.validate(cfg)
+    assert any("nextstrain.acknowledgement must be a string" in e for e in errors)
+
+
+def test_a_wrong_type_acknowledgement_stops_the_dataset_step(build, tmp_path, run):
+    cfg = _ack_config(tmp_path, acknowledgement=["a list"])
+    r = run(build, tmp_path / "a.json", config=cfg)
+    assert r.returncode != 0
+    assert "nextstrain.acknowledgement must be a string" in r.log
+
+
+def test_the_default_acknowledgement_is_still_in_the_readme():
+    """The constant and the README paragraphs cannot drift apart silently."""
+
+    def norm(s):
+        return " ".join(s.split())
+
+    readme = norm((ROOT / "README.md").read_text())
+    assert norm(DEFAULT_ACK) in readme

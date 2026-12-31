@@ -288,6 +288,7 @@ Defect, now fixed: the GLOSSARY entry for stratum read "host group x country x y
 | `nextstrain.colour_by` | list | no | none | auspice.py:410, with `color_by` accepted as an alias. The `color_by` alias is undocumented. |
 | `nextstrain.geo_resolutions` | list | no | none | auspice.py:476 |
 | `nextstrain.description` | string | no | generated from gate verdicts and provenance | auspice.py:434 |
+| `nextstrain.acknowledgement` | string | no | the README's text under "Acknowledgement of originating and submitting laboratories" (`_DEFAULT_ACKNOWLEDGEMENT`) | auspice.py, end of the description (DR-021). It comes after the description and the gate verdicts, after a blank line. A blank value (empty, whitespace only, or null) counts as left out, so a build always carries an acknowledgement. A value that is not a string is a validation error (config.py). |
 | `nextstrain.build_url` | string | no | none | auspice.py:474 |
 | `nextstrain.update.min_new_accessions` | int | no | 1 | publish.py:116 |
 | `nextstrain.update.max_new_accessions` | int | no | 10**9 | publish.py:117 |
