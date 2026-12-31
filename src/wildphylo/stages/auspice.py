@@ -588,8 +588,9 @@ def pick_coordinate_reference(
 
     An explicit ``name`` wins. Otherwise the configured ``accession``
     (``locus.coordinate_reference.accession``) is used when a sequence with that
-    accession, with or without its version, is in the alignment. Otherwise, or
-    with ``auto``, the least-gapped sequence is used.
+    accession is in the alignment: an exact match, version included, wins; a
+    match without the version counts when exactly one sequence has it.
+    Otherwise, or with ``auto``, the least-gapped sequence is used.
     """
     if name and not auto:
         if name not in seqs:
@@ -599,15 +600,28 @@ def pick_coordinate_reference(
             )
         return name, seqs[name]
     if accession and not auto:
-        wanted = _accession_key(accession)
-        for label, seq in seqs.items():
-            if _accession_key(label) == wanted:
-                return label, seq
-        log.warning(
-            "locus.coordinate_reference.accession %s is not in the alignment; "
-            "using the least-gapped sequence",
-            accession,
-        )
+        # An exact match, version included, wins. A match without the version
+        # counts only when exactly one sequence has that accession; with
+        # several the pick would depend on file order, so fall back.
+        exact = [k for k in seqs if k.split("|", 1)[0] == accession]
+        versionless = [k for k in seqs if _accession_key(k) == _accession_key(accession)]
+        found = exact or versionless
+        if len(found) == 1:
+            return found[0], seqs[found[0]]
+        if found:
+            log.warning(
+                "locus.coordinate_reference.accession %s matches %d sequences (%s); "
+                "using the least-gapped sequence",
+                accession,
+                len(found),
+                ", ".join(found),
+            )
+        else:
+            log.warning(
+                "locus.coordinate_reference.accession %s is not in the alignment; "
+                "using the least-gapped sequence",
+                accession,
+            )
     chosen = min(seqs, key=lambda k: sum(1 for c in seqs[k] if c in GAPS))
     return chosen, seqs[chosen]
 

@@ -188,6 +188,16 @@ def test_annotated_feature_of_300_nt_is_not_too_short_with_the_default_minimum()
     assert not how.endswith("_too_short"), how
 
 
+def test_code_defaults_equal_the_templates_values():
+    """The template and the code state the same number (DR-023)."""
+    from wildphylo.stages.curate import _DEFAULT_MIN_USABLE_LENGTH
+    from wildphylo.stages.fetch import _DEFAULT_MIN_LENGTH
+
+    tpl = yaml.safe_load((ROOT / "config/pathogen/_template.yaml").read_text())
+    assert tpl["fetch"]["min_length"] == _DEFAULT_MIN_LENGTH
+    assert tpl["locus"]["min_usable_length"] == _DEFAULT_MIN_USABLE_LENGTH
+
+
 def test_fetch_query_uses_300_when_min_length_is_left_out():
     from wildphylo.stages.fetch import build_query
 

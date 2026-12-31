@@ -976,8 +976,7 @@ def test_dta_states_key_absent_from_the_host_table_warns():
     no rule in the host table produces `domestic_cat` — domestic cat is
     `other`. The merge could never fire, and the config read as though the
     published analysis pooled domestic cats with wild felids. `wild_groups`
-    and `reservoir_candidates` were already cross-checked against the table;
-    the trait map was not.
+    was already cross-checked against the table; the trait map was not.
     """
     import yaml
 

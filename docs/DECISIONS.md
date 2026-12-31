@@ -1281,8 +1281,8 @@ shipped build changes.
 When a pathogen needs exclusion, implement it where `interval` is acted on
 (`beastxml.py`, `stages/beast.py`), with a test that a tip is dropped, then
 allow the value in `_date_policy_error`, in the template comment and in
-`SPEC-config.md`. The date-policy recommendation in `datepolicy.py` can still
-name `exclude`; it is advice and does not change a config.
+`SPEC-config.md`. The date-policy recommendation in `datepolicy.py` only ever
+returns `midpoint` or `interval`, so it needs no change.
 
 
 ---

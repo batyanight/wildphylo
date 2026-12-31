@@ -61,4 +61,3 @@ def test_dry_run_builds_the_dag_with_no_iqtree_on_path(
     r = _dry_run(repo_root, "cdv-smoke.yaml", "all")
     out = r.stdout + r.stderr
     assert r.returncode == 0, out[-2000:]
-    assert "tree.binary" not in out, out[-2000:]

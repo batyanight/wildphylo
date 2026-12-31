@@ -112,8 +112,10 @@ commits use one word each.
 | **division** | US state, in GenBank geo terms; the resolution Q1 needs |
 | **ratite** | emu, ostrich, rhea — farmed birds with EEEV outbreaks; birds, but not enzootic hosts |
 
-Note `dead-end host` against `reservoir_candidates` in the config: EEEV has no
-mammalian reservoir, so that list contains only avian groups.
+Note `dead-end host` against the reservoir groups: EEEV has no mammalian
+reservoir, so only avian groups are candidates. (The config key
+`hosts.reservoir_candidates` was removed under DR-016 on 2026-12-30 because
+nothing read it; this is design reasoning for the EEEV config, not a setting.)
 
 ## 5. Pathogen parameters
 
@@ -241,7 +243,7 @@ DR-012 imposes are conditions of the decision, not suggestions.
 Groups: `passerine`, `other_wild_bird`, `farmed_bird`, `equid`, `human`,
 `other_mammal`, `vector_ornithophilic`, `vector_bridge`, `vector_other`.
 
-`reservoir_candidates: [passerine]`. `wild_groups` excludes `farmed_bird`.
+Reservoir group: `passerine` (there is no config key for it; `hosts.reservoir_candidates` was removed under DR-016 on 2026-12-30). `wild_groups` excludes `farmed_bird`.
 
 Ordering hazards to audit (the shadowing audit will catch these; listed so a
 reviewer knows they were considered):

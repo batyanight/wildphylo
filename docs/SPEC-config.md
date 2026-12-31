@@ -348,14 +348,13 @@ Each is shown in `config/pathogen/_template.yaml` as a live setting. A user who 
 | `nextstrain.update.schedule` | 183 | |
 | `nextstrain.update.keep_builds` | 184 | |
 
-That is seventeen keys. The audit summary said about 14; its own itemised list has seventeen, and this table follows the list. Two further keys are read only by validate() and change nothing: `hosts.vector_policy` (the `exclude` value of `imprecise_date_policy` is now an error, DR-022; see the dates section).
+That is seventeen keys. The audit summary said about 14; its own itemised list has seventeen, and this table follows the list. One further key is read only by validate() and changes nothing: `hosts.vector_policy`. (The `exclude` value of `imprecise_date_policy` is now an error, DR-022; `references.assign_from` was removed, DR-016; `locus.coordinate_reference.accession` is read by `auspice entropy`.)
 
 Keys read only by validate() and by nothing downstream:
 
 | Key | Reader |
 |---|---|
 | `beast.n_chains` | config.py:375-387. The gates use the count of chain files (gates.py:758). |
-| `locus.coordinate_reference.accession` | config.py:294-299 |
 | `locus.coordinate_reference.cds` | config.py:274-293 |
 | `hosts.reservoir_candidates` | Removed 2026-12-30 under DR-016; the check at config.py:331-335 is gone |
 | `hosts.vector_policy` | config.py:243-251 |
@@ -493,7 +492,7 @@ What each key does:
 | `subsample.*` | Target tips, year bin width and seed for the stratified subset sent to BEAST. |
 | `nextstrain.build_name` | The Auspice dataset name, and so the URL. |
 
-Template against code: besides the three differences recorded above (`fetch.min_length` is now settled, DR-023; `imprecise_date_policy`, `max_gap_fraction`), and `max_ambiguity_fraction` 0.05 and `min_identity` 0.80 match the code.
+Template against code: besides the two differences recorded above (`imprecise_date_policy` and `max_gap_fraction`; the `fetch.min_length` difference was settled by DR-023), `max_ambiguity_fraction` 0.05 and `min_identity` 0.80 match the code.
 
 What the minimal config leaves on by default: the discrete trait is off (`enabled` absent), the date-randomisation test is off, the temporal gate stops on failure, tree search is full (not `-fast`), the date policy is `midpoint`, the clock prior is centred on the measured slope, and `tree.ufboot` and `tree.alrt` are omitted, so no branch support is computed. For a real analysis add `tree.ufboot`, `tree.alrt`, `hosts.wild_groups`, `locus.expected_length` and a `coordinate_reference`, and decide `dates.imprecise_date_policy` explicitly.
 

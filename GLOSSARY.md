@@ -47,7 +47,7 @@ it anywhere else.
 - **enzootic cycle** — the transmission cycle that maintains a pathogen in its natural hosts between outbreaks (EEEV: passerines and Culiseta melanura). EEEV only.
 - **bridge vector** — a vector that feeds on both the maintenance hosts and other hosts, so carries the pathogen out of the enzootic cycle (EEEV: Coquillettidia perturbans, Aedes spp.). Its own vector state under DR-012. EEEV only.
 - **spillover** — transmission out of the enzootic cycle into a dead-end host (EEEV: equid, human, ratite). EEEV only.
-- **dead-end host** — a host that does not transmit onward (EEEV: every mammalian host, and ratites). EEEV only; it is why `reservoir_candidates` holds only avian groups there.
+- **dead-end host** — a host that does not transmit onward (EEEV: every mammalian host, and ratites). EEEV only. The config key `reservoir_candidates` was removed under DR-016 on 2026-12-30, so nothing in a config records that EEEV has only avian reservoirs; that intent lives in the EEEV design (`docs/SPEC-eeev.md`) and in `hosts.wild_groups`.
 - **vaccine strain** — a sequence matching the file named in `exclude.vaccine_patterns_file` (CDV: `config/vaccine_strains.txt`); excluded.
 - **lab passaged** — a sequence derived from cell-culture passage; excluded when `exclude.lab_passaged` is true.
 - **lineage** — a named genotype or clade-level label assigned by placement against lineage references (CDV: America-2).

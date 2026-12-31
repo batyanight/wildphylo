@@ -214,8 +214,9 @@ references:
                       BTV-9, BTV-10, BTV-11, BTV-12, BTV-13, BTV-14, BTV-15,
                       BTV-16, BTV-17, BTV-18, BTV-19, BTV-20, BTV-21, BTV-22,
                       BTV-23, BTV-24, BTV-25, BTV-26, BTV-27, BTV-28, BTV-29]
-  # Serotype is assigned from Seg-2 only. Assigning it from a concatenate or
-  # from any other segment is wrong, and in a reassortant it is meaningless.
+  # Note on the biology, not a setting: serotype is a property of Seg-2 (VP2).
+  # Calling it from a concatenate or from any other segment is wrong, and in a
+  # reassortant it is meaningless.
 
 alignment:
   aligner: mafft

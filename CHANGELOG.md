@@ -50,9 +50,14 @@ changed number are in `docs/DECISIONS.md`.
   alignment. It used to ignore the key and pick the least-gapped sequence. When
   the accession is configured but not in the alignment it logs a warning naming
   it and uses the least-gapped sequence. `--reference` still wins and
-  `--auto-reference` ignores the key. The config is read from `--config`, which
-  the step already has. The warning for an unset accession now says what
-  happens instead of mentioning alignment columns (wildphylo#15, "Checks that
+  `--auto-reference` ignores the key. An exact match, version included, wins; a
+  match without the version counts only when one sequence has that accession,
+  and with several the step logs the accession and the candidates and uses the
+  least-gapped sequence. The config is read from `--config`, which the step
+  already has. Like `auspice dataset`, `auspice entropy` now validates that
+  config even without `--build-dir`, and stops with a non-zero exit when it is
+  invalid; it used to ignore `--config` there. The warning for an unset
+  accession now says what happens instead of mentioning alignment columns (wildphylo#15, "Checks that
   cannot fire"; home#582).
 * `beast xml` refuses an `interval` config whose tips have no usable date
   uncertainty: no `--metadata`, no `date_uncertainty_years` column, or only

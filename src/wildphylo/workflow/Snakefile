@@ -113,9 +113,10 @@ AUSPICE_LOG = L.log(f"09_auspice_{_L}")
 # here, keeps a dry run working on a machine with no IQ-TREE. IQTREE below is
 # only the label the provenance record files the tool's version under.
 import shutil as _shutil
+from wildphylo.stages.tree import _IQTREE_NAMES
 
 IQTREE = (config.get("tree") or {}).get("binary") or next(
-    (n for n in ("iqtree3", "iqtree2", "iqtree") if _shutil.which(n)), "iqtree"
+    (n for n in _IQTREE_NAMES if _shutil.which(n)), "iqtree2"
 )
 
 SEGMENTED = (config.get("virus") or {}).get("segmented", False)

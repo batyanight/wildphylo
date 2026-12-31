@@ -776,3 +776,33 @@ def test_entropy_command_line_reference_beats_the_config(tmp_path, caplog):
     with caplog.at_level("INFO"):
         assert _entropy_by_config(tmp_path, cfg, "--reference", "a") == 0
     assert "reference: a " in caplog.text
+
+
+def test_pick_reference_exact_version_wins_over_another_version_of_the_accession():
+    seqs = {"AB123456.1": "ACGT", "AB123456.2": "AC-T"}  # .1 is first and least gapped
+    name, _ = auspice.pick_coordinate_reference(seqs, None, False, accession="AB123456.2")
+    assert name == "AB123456.2"
+
+
+def test_pick_reference_versionless_match_counts_only_when_one_sequence_has_it():
+    seqs = {"AB123456.2": "AC-T", "CD000001.1": "ACGT"}
+    name, _ = auspice.pick_coordinate_reference(seqs, None, False, accession="AB123456")
+    assert name == "AB123456.2"
+
+
+def test_pick_reference_ambiguous_accession_falls_back_and_names_the_candidates(caplog):
+    seqs = {"AB123456.1": "AC-T", "AB123456.2": "ACGT"}
+    with caplog.at_level("WARNING"):
+        name, _ = auspice.pick_coordinate_reference(seqs, None, False, accession="AB123456")
+    assert name == "AB123456.2"  # the least-gapped sequence, not the first one
+    assert "AB123456" in caplog.text
+    assert "AB123456.1" in caplog.text
+    assert "AB123456.2" in caplog.text
+
+
+def test_entropy_stops_on_an_invalid_config_without_build_dir(tmp_path, entropy_inputs):
+    cfg = yaml.safe_load(CONFIG.read_text())
+    del cfg["fetch"]["taxid"]
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(yaml.safe_dump(cfg))
+    assert _entropy(entropy_inputs, "--config", str(bad)) != 0
