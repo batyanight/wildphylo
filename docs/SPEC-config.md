@@ -124,7 +124,7 @@ Keys that `validate()` checks only on an entry of `loci`. The code also reads `s
 | `dates.max_year` | int or null | no | current year plus 1 | int | config.py:128; dates.py:108-109 (called from curate.py:375, 388) |
 | `dates.imprecise_date_policy` | string | no | `midpoint` | midpoint, interval, exclude | config.py:138-142; beast.py:1133; preflight.py:330 |
 
-`exclude` is accepted by validate() (config.py:139, :230) but nothing excludes tips. Only `interval` changes behaviour (beastxml.py:200, beast.py:1233). Any other value, `exclude` included, behaves as `midpoint`. The date-randomisation replicates always use `date_policy="midpoint"` (beast.py:1080) whatever this key says, so when the real chain uses `interval` the date-randomisation test runs a different model.
+`exclude` is accepted by validate() (config.py:139, :230) but nothing excludes tips. Only `interval` changes behaviour (beastxml.py:200, beast.py:1233). Any other value, `exclude` included, behaves as `midpoint`. Under `interval`, `beast xml` exits 1 before writing any file when a tip would get a fixed date although it is not day-precise (DR-020): no or unreadable metadata, or a tip missing from it, or a tip that is not day-precision with blank or zero `date_uncertainty_years`. The date-randomisation replicates always use `date_policy="midpoint"` (beast.py:1080) whatever this key says, so when the real chain uses `interval` the date-randomisation test runs a different model.
 
 Defect: the template sets `imprecise_date_policy: interval` (template line 61); the code default is `midpoint`. Omitting the key changes how every tip date is treated.
 

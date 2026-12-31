@@ -643,29 +643,155 @@ def measured_slope_from(report: Path | None) -> float | None:
     return slope
 
 
-def uncertainty_map(metadata: Path | None, labels: Iterable[str]) -> dict[str, float]:
-    """Per-tip date uncertainty in years, for tips whose date is imprecise."""
+_MIN_SAMPLED_UNCERTAINTY = 0.01  # years; at or below this a tip's date is not sampled
+
+
+def _metadata_by_accession(metadata: Path | None) -> pd.DataFrame | None:
+    """The curated metadata table, with ``_acc`` (accession without version) added.
+
+    None when no file was given or it does not exist. An empty file gives an
+    empty frame, and a table with no ``accession`` column has no ``_acc``.
+    Shared by uncertainty_map() and the interval check so the file is read once
+    and a tip is matched to its row the same way in both.
+    """
     if not metadata or not Path(metadata).is_file():
-        return {}
+        return None
     import pandas as pd
 
-    df = pd.read_csv(metadata, sep="\t")
-    if "date_uncertainty_years" not in df.columns:
+    try:
+        df = pd.read_csv(metadata, sep="\t")
+    except pd.errors.EmptyDataError:
+        return pd.DataFrame()
+    if "accession" in df.columns:
+        df["_acc"] = df["accession"].astype(str).str.split(".").str[0]
+    return df
+
+
+def _sampled_uncertainty(df: pd.DataFrame, labels: Iterable[str]) -> dict[str, float]:
+    """Per-tip date uncertainty in years, for the tips whose date is imprecise."""
+    if "date_uncertainty_years" not in df.columns or "_acc" not in df.columns:
         return {}
     by_acc: dict[str, float] = {}
-    for _, r in df.iterrows():
-        acc = str(r.get("accession", "")).split(".")[0]
+    for acc, raw in zip(df["_acc"], df["date_uncertainty_years"], strict=True):
         try:
-            u = float(r.get("date_uncertainty_years") or 0.0)
+            u = float(raw or 0.0)
         except (TypeError, ValueError):
             u = 0.0
         by_acc[acc] = u
     out: dict[str, float] = {}
     for lbl in labels:
         u = by_acc.get(lbl.split("|")[0], 0.0)
-        if u > 0.01:  # day-precision tips need no sampling
+        if u > _MIN_SAMPLED_UNCERTAINTY:  # day-precision tips need no sampling
             out[lbl] = u
     return out
+
+
+def uncertainty_map(metadata: Path | None, labels: Iterable[str]) -> dict[str, float]:
+    """Per-tip date uncertainty in years, for tips whose date is imprecise."""
+    df = _metadata_by_accession(metadata)
+    return {} if df is None else _sampled_uncertainty(df, labels)
+
+
+_MIDPOINT_FALLBACK = (
+    " Or set imprecise_date_policy to midpoint in the config to accept fixed dates."
+)
+
+
+def _tip_uncertainty_problem(
+    metadata: Path | None, df: pd.DataFrame | None, labels: Iterable[str]
+) -> str | None:
+    """Why an ``interval`` config cannot be given per-tip uncertainty, or None.
+
+    `df` is the table from _metadata_by_accession(). None means every tip that
+    needs sampling has uncertainty: a day-precision tip with zero or blank
+    uncertainty is the truth, not a problem. A tip in the alignment that is
+    missing from the metadata, or that is not day-precision and has a blank or
+    zero (at or below _MIN_SAMPLED_UNCERTAINTY) uncertainty, would get a fixed
+    midpoint under an interval config, which reports an HPD narrower than the
+    data support; each such group is named. Each message
+    names the real fix first and offers the midpoint policy last.
+    """
+    fb = _MIDPOINT_FALLBACK
+    if df is None:
+        if metadata:
+            return (
+                f"ERROR: date policy is 'interval' but the metadata file {metadata} "
+                "does not exist. Pass --metadata with the curated metadata table "
+                "that the curate step wrote." + fb
+            )
+        return (
+            "ERROR: date policy is 'interval' but no curated metadata was given. "
+            "Pass --metadata with the curated metadata table: interval tip dating "
+            "needs each tip's date_uncertainty_years, which the curate step writes." + fb
+        )
+    if len(df.columns) == 0:
+        return (
+            f"ERROR: {metadata} is empty, so interval tip dating has no date "
+            "uncertainty to use. Pass the curated metadata table that the curate "
+            "step wrote." + fb
+        )
+    if "_acc" not in df.columns:
+        return (
+            f"ERROR: {metadata} has no accession column (it has "
+            f"{', '.join(map(str, df.columns))}), so tips cannot be matched to "
+            "their dates. Pass the curated metadata table that the curate step wrote." + fb
+        )
+    if "date_uncertainty_years" not in df.columns:
+        return (
+            f"ERROR: {metadata} has no date_uncertainty_years column, which interval "
+            "tip dating needs. Re-run the curate step on this metadata." + fb
+        )
+    import pandas as pd
+
+    accs = {lbl.split("|")[0] for lbl in labels}
+    # One row per tip; a repeated accession counts once (the last row, as in
+    # _sampled_uncertainty).
+    tips = df[df["_acc"].isin(accs)].drop_duplicates("_acc", keep="last")
+    unc = pd.to_numeric(tips["date_uncertainty_years"], errors="coerce")
+    unsampled = tips[~(unc > _MIN_SAMPLED_UNCERTAINTY)]
+    if "date_precision" not in df.columns and not unsampled.empty:
+        return (
+            f"ERROR: {metadata} has no date_precision column, so day-precision tips "
+            "cannot be told from imprecise ones, and some tips have a blank or zero "
+            "date_uncertainty_years. Re-run the curate step on this metadata." + fb
+        )
+
+    def shown(names: list[str]) -> str:
+        more = f" and {len(names) - 10} more" if len(names) > 10 else ""
+        return ", ".join(names[:10]) + more
+
+    imprecise = (
+        unsampled[unsampled["date_precision"].astype(str) != "day"]
+        if "date_precision" in df.columns
+        else unsampled.iloc[0:0]
+    )
+    blank = sorted(imprecise.loc[unc.isna(), "_acc"]) if not imprecise.empty else []
+    zero = sorted(imprecise.loc[~unc.isna(), "_acc"]) if not imprecise.empty else []
+    missing = sorted(accs - set(df["_acc"]))
+    clauses = []
+    if missing:
+        clauses.append(
+            f"{len(missing)} tips are missing from {metadata}, so their date "
+            f"uncertainty is unknown: {shown(missing)}."
+        )
+    if blank:
+        clauses.append(
+            f"{len(blank)} tips have a blank date_uncertainty_years but are not "
+            f"day-precision: {shown(blank)}."
+        )
+    if zero:
+        clauses.append(
+            f"{len(zero)} tips have a zero date_uncertainty_years but are not "
+            f"day-precision: {shown(zero)}."
+        )
+    if not clauses:
+        return None
+    return (
+        "ERROR: the interval config would fix the dates of tips that need sampling. "
+        + " ".join(clauses)
+        + " Fix those rows in the metadata, or re-run the curate step and then "
+        "beast subsample so the columns are written." + fb
+    )
 
 
 def parse_labels(seqs: Iterable[str]) -> tuple[TipInfo, list[str]]:
@@ -1213,6 +1339,20 @@ def _xml(args: argparse.Namespace) -> int:
                 "the data. Resolve this before committing days of compute."
             )
 
+    # --- interval tip dating: refuse before anything is written ------------
+    uncertainties: dict[str, float] = {}
+    if date_policy == "interval":
+        table = _metadata_by_accession(args.metadata)
+        uncertainties = {} if table is None else _sampled_uncertainty(table, seqs)
+        problem = _tip_uncertainty_problem(args.metadata, table, seqs)
+        if problem:
+            raise BeastStepError(problem)
+        if not uncertainties:
+            _say(
+                "NOTE: date policy is 'interval' but every tip is day-precision; "
+                "nothing to sample."
+            )
+
     xml_path = args.out_xml or (args.out / f"{prefix}.xml" if args.out else Path(f"{prefix}.xml"))
     traits_path: Path | None = args.out_traits or (
         None
@@ -1273,14 +1413,6 @@ def _xml(args: argparse.Namespace) -> int:
             raise BeastStepError(f"ERROR: {e}") from e
 
     # --- main XML ---------------------------------------------------------
-    uncertainties = uncertainty_map(args.metadata, seqs) if date_policy == "interval" else {}
-    if date_policy == "interval" and not uncertainties:
-        _say(
-            "NOTE: date policy is 'interval' but no per-tip uncertainty was "
-            "found (pass --metadata). Tip dates will be fixed at their "
-            "midpoints, which reports an HPD narrower than the data support."
-        )
-
     xml_text = build_xml(
         seqs,
         info,

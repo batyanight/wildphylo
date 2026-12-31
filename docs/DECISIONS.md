@@ -1123,3 +1123,75 @@ with single-number labels are unchanged.
 Thresholding SH-aLRT as well is a change to `_node_support` plus a second
 threshold in config. Rerun the congruence step on existing builds that used both
 measures to see whether a verdict moves.
+
+## DR-020 — An interval config that would fix a tip's date is refused
+
+**Status:** accepted
+**Applies to:** `dates.imprecise_date_policy: interval`, `wildphylo beast xml`
+**Decided by:** `_tip_uncertainty_problem` in `wildphylo/stages/beast.py`, tested in `tests/test_beast_xml.py`
+
+### Decision
+
+With `imprecise_date_policy: interval`, `beast xml` exits 1 with a named message
+when the metadata gives no tip any date uncertainty, or leaves a tip that needs
+sampling without it (the mixed build, below). It used to print a NOTE,
+write fixed midpoint tip dates and exit 0. The refusal happens before any output
+is written, so a refused run leaves no traits file or XML. The cases:
+
+- no `--metadata`, or the file does not exist;
+- the file is empty, has no `accession` column, or has no `date_uncertainty_years` column;
+- a tip is missing from the file;
+- no `date_precision` column, so day-precision tips cannot be told from imprecise ones;
+- a tip that is not day-precision has blank or zero uncertainty (see the mixed
+  build below).
+
+A build whose tips are all day-precision still passes: zero is the true
+uncertainty there and there is nothing to sample. Non-interval policies are unchanged.
+
+### Why
+
+A fixed midpoint under an interval config reports an HPD narrower than the data
+support, and nothing in the output says so (DR-001: the point of choosing
+`interval` is that the dates are not known to the day). A NOTE in a log nobody
+reads after a multi-day chain is not a gate. Each message names the real fix
+first (pass `--metadata`, re-run curate) and offers `midpoint` last, as the
+fallback for someone who does accept fixed dates.
+
+### Consequence for hand runs
+
+`beast xml --aln X` with no `--metadata` under the interval policy now exits 1.
+The Snakemake workflow already passes the subsample's metadata.
+
+### Alternatives considered
+
+- Keep the NOTE and exit 0: the status quo, which produces the silent narrow HPD.
+- Fall back to `midpoint` automatically with a warning: it changes the declared
+  policy without the user choosing it, so the run no longer matches its config.
+- A bypass flag: `CLAUDE.md` bars bypass flags without a decision record, and the
+  config already has the escape (`midpoint`).
+
+### The mixed build is refused too
+
+Decided 2026-12-30, owner's ruling, home#575: "Stop, in this PR: `beast xml`
+exits 1 and names the tips." A build where some tips have uncertainty is also
+refused when any tip would still get a fixed date although it is not
+day-precise. The message gives each group separately, naming up to 10 tips per
+group and the count of the rest:
+
+- a tip in the alignment that is missing from the metadata;
+- a tip with a blank `date_uncertainty_years` that is not day-precision;
+- a tip with zero uncertainty (at or below the threshold `uncertainty_map` uses,
+  0.01 years) that is not day-precision.
+
+Day-precision tips with zero or blank uncertainty are not a problem and pass,
+mixed with imprecise tips that have uncertainty. That is the normal build.
+
+### Not done
+
+No bypass for a build that has a few such tips on purpose. The way through is to
+fix the rows, or to set `imprecise_date_policy` to `midpoint`.
+
+### How to revisit
+
+The condition is `_tip_uncertainty_problem`; it runs for every interval config,
+whether or not some tips have uncertainty.

@@ -16,6 +16,12 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
+* `beast xml` refuses an `interval` config whose tips have no usable date
+  uncertainty: no `--metadata`, no `date_uncertainty_years` column, or only
+  empty or zero values on tips that are not day-precision. It exits 1 before
+  writing any file and names the input and the fix (DR-020). A hand run of
+  `beast xml` with `--aln` and no `--metadata` under the interval policy now
+  exits 1. It used to write fixed tip dates with a NOTE and exit 0. A build with some such tips also stops: a tip that is missing from the metadata, or that is not day-precision and has a blank or zero uncertainty, is named (up to 10 per group) even when other tips have uncertainty (home#575). Day-precision tips with zero or blank uncertainty still pass.
 * Branch support is read from IQ-TREE's combined support labels (`SH-aLRT/UFboot`) (written when both `tree.alrt` and `tree.ufboot` are set) as the UFboot value. Before, `segments.collapse_support` never fired on such a tree and `tree clades` left the support columns empty. Congruence verdicts and clade support flags can change for trees with combined labels. The "splits with support below X were ignored" note is now written only when a split was collapsed A tree whose support labels cannot be read (three values, clade names) now gets a congruence note saying so when `segments.collapse_support` is set; no verdict or RF value changes (home#526; DR-019).
 * `wildphylo gates compare --build-dir` on a multi-locus config no longer needs
   `--locus`: it compares every locus in one run and writes one
