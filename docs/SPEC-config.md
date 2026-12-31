@@ -218,7 +218,7 @@ The section is optional only by being absent. `cfg.get("temporal_signal", {})` (
 | `min_span_years` | float | 5.0 | any | `gates.py`, `temporal()` (its `fallbacks` argument) |
 | `permutations` | int | 1000 | any | `gates.py`, `temporal()` (its `fallbacks` argument) |
 | `on_fail` | string | `stop` | stop, warn, or absent. An explicit `on_fail: null` passes validation (`config.py`, `_finish()`) but is a gate bypass: Snakefile:169 uses `.get("on_fail", "stop")`, which returns `None` for an explicit null, and the filter at :170-171 then treats a failing locus as passing, with no warning. Only an absent key gives `stop`. | `config.py`, `_finish()`; Snakefile:169 |
-| `max_concentration`, `on_weak` | | | not read | Defect list A. `max_concentration` is unread, but temporal.py hardcodes 0.75 (`temporal.py`, `assess()`): a concentration above 0.75 adds a note and downgrades the verdict from pass to weak, whatever the config says. | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.**
+| `max_concentration`, `on_weak` | | | not read | Defect list A. `max_concentration` is unread, but `temporal.py` hardcodes 0.75 (`temporal.py`, `_CONCENTRATION_WEAK_ABOVE`, `assess()`): a concentration above 0.75 adds a note and downgrades the verdict from pass to weak, whatever the config says. | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.**
 
 `on_fail: warn` sends a dataset with no demonstrated clock signal to BEAST. The filter is at Snakefile:170-171; the warning is in `config.py`, `_finish()`. Snakefile:174-180 is the message printed when the gate blocks (the `stop` case).
 
