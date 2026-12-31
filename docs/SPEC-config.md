@@ -404,7 +404,7 @@ Mechanics. `validate()` returns `(errors, warnings)`, both lists of strings (`co
 | `tree.fast` not bool; `tree.seed` not a non-negative int | 147, 153 |
 | `loci` not a non-empty list; duplicate locus names; no locus with `analyse: true` | 161, 165, 168 |
 | per-locus clock prior not a number or outside [1e-9, 1e-1] | 217, 222 |
-| `references.assign_from` not a locus name | Removed 2026-12-30 under DR-016 |
+| `references.assign_from` not a locus name | removed 2026-12-30 under DR-016 |
 | bad `hosts.vector_policy` | 245 |
 | no aliases | 254, 270 |
 | `coordinate_reference.cds` span not a multiple of 3, or not an int pair | 280, 293 |
