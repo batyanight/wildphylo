@@ -49,8 +49,8 @@ def clade_support(clade: Any) -> tuple[float | None, float | None]:
 
     Returns (None, None) when the tree carries no support values: a tree built
     without bootstraps is not a tree with zero support, and conflating the two
-    would flag every clade on such a tree as suspect. For a combined
-    "SH-aLRT/UFboot" label the UFboot value is the support (DR-019).
+    would flag every clade on such a tree as suspect. For a combined support label
+    ("SH-aLRT/UFboot") the UFboot value is the support (DR-019).
     """
     stem = _node_support(clade)
     inner = [v for v in (_node_support(n) for n in clade.get_nonterminals()) if v is not None]

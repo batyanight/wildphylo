@@ -18,7 +18,7 @@ import re
 
 from Bio import Phylo
 
-from wildphylo.segments import assess_congruence, splits
+from wildphylo.segments import _node_support, assess_congruence, splits
 from wildphylo.stages.tree import clade_support
 
 TAXA = set("ABCDEFGHIJKL")
@@ -183,3 +183,48 @@ def test_labels_that_are_not_numbers_give_no_support_and_do_not_raise():
     assert clade_support(tree.common_ancestor("A", "B")) == (None, None)
     assert clade_support(tree.common_ancestor("C", "D")) == (None, None)
     assert splits(tree, TAXA, 70.0) == splits(t(SHAPE), TAXA, 70.0)
+
+
+# --- tips and unreadable labels ---------------------------------------------
+
+
+def test_a_tip_named_like_a_combined_label_is_not_support():
+    """Only internal nodes carry support. A tip called "95/99" is a taxon name."""
+    tree = t("((A:1,B:1):1,(C:1,95/99:1):1);")
+    tip = next(tp for tp in tree.get_terminals() if tp.name == "95/99")
+
+    assert _node_support(tip) is None
+    assert clade_support(tip) == (None, None)
+
+
+def _unreadable_notes(result):
+    return [n for n in result.notes if "could not be read" in n]
+
+
+def test_unreadable_support_labels_are_named_in_a_note_and_change_no_result():
+    three = {
+        "seg2": t(label_internals(SHAPE, UFBOOT, combined=True).replace("/", "/0.99/")),
+        "seg6": t(MOVED),
+    }
+    r = assess_congruence(three, collapse_support=70.0)
+    off = assess_congruence(three, collapse_support=None)
+
+    notes = _unreadable_notes(r)
+    assert len(notes) == 1
+    assert "seg2" in notes[0] and "seg6" not in notes[0]
+    assert _ignored_notes(r) == []
+    # A note only: verdict and RF are what they are with collapsing off.
+    assert (r.verdict, r.max_rf, r.pairwise_rf) == (off.verdict, off.max_rf, off.pairwise_rf)
+    assert _unreadable_notes(off) == []
+
+
+def test_clade_names_on_internal_nodes_are_unreadable_support_too():
+    named = SHAPE.replace("(A:1,B:1):1", "(A:1,B:1)Clade_X:1")
+    r = assess_congruence({"seg2": t(named), "seg6": t(MOVED)}, collapse_support=70.0)
+    assert len(_unreadable_notes(r)) == 1
+
+
+def test_a_tree_with_no_internal_labels_stays_silent_about_support():
+    """No labels is a tree built without support, not an unreadable one."""
+    r = assess_congruence({"seg2": t(SHAPE), "seg6": t(MOVED)}, collapse_support=70.0)
+    assert _unreadable_notes(r) == []
