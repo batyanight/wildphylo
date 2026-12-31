@@ -137,7 +137,7 @@ Read only when `loci` is set. In validate() the checks run only when `virus.segm
 | Key | Type | Default | Accepted | Read by |
 |---|---|---|---|---|
 | `segments.congruence_gate` | bool | true | any | config.py:203; Snakefile:125 |
-| `segments.collapse_support` | number | 70.0 | any. A negative number disables collapsing (gates.py:318, :392). | gates.py:362; segments.py:180 |
+| `segments.collapse_support` | number | 70.0 | any. A negative number disables collapsing (gates.py:318, :392). Compared with the node's support; for a combined `SH-aLRT/UFboot` label that is the UFboot value (DR-019). | gates.py:362; segments.py:180 |
 | `segments.reassortant_threshold` | number | 0.6 | any | gates.py:363; segments.py:184 |
 | `segments.isolate_key` | string | `isolate` | any | curate.py:558. Has effect only when more than one locus is analysed (`use_isolate = len(loci) > 1`, curate.py:559). |
 | `segments.concatenate` | string | none | template says never, if_congruent, always | config.py:190 only. Only `always` is acted on, and only to raise an error (with `reassortment_expected`) or a warning. `never` and `if_congruent` change nothing. | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.**

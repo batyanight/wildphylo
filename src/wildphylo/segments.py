@@ -48,6 +48,7 @@ analysis from being run unnoticed, which is the common failure.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import asdict, dataclass, field
 from itertools import combinations
 from typing import TYPE_CHECKING, Any
@@ -74,6 +75,52 @@ class CongruenceResult:
         return asdict(self)
 
 
+# A support label is one number ("95") or IQ-TREE's combined "SH-aLRT/UFboot"
+# ("87.5/95"). Bio.Phylo stores the first as `confidence` and the second as `name`.
+_NUM = r"[0-9]+(?:\.[0-9]*)?(?:[eE][-+]?[0-9]+)?|\.[0-9]+"
+_COMBINED_LABEL = re.compile(rf"\s*(?:{_NUM})\s*/\s*({_NUM})\s*")
+
+
+def _node_support(node: Any) -> float | None:
+    """Branch support of a node, or None when it carries none.
+
+    A numeric `confidence` is used as is. Failing that, a name of the form
+    "<SH-aLRT>/<UFboot>" gives its second number, the UFboot value: the support
+    thresholds in the configs are on that scale (DR-019). SH-aLRT is not used.
+    Any other name (a real clade name, say) is not support.
+    """
+    conf = getattr(node, "confidence", None)
+    if conf is not None:
+        return float(conf)
+    name = getattr(node, "name", None)
+    if isinstance(name, str):
+        m = _COMBINED_LABEL.fullmatch(name)
+        if m:
+            return float(m.group(1))
+    return None
+
+
+def _splits_counting_collapsed(
+    tree: Tree, taxa: set[str], collapse_support: float | None
+) -> tuple[set[frozenset[str]], int]:
+    """The splits of `splits`, and how many were dropped for weak support."""
+    out: set[frozenset[str]] = set()
+    collapsed = 0
+    for clade in tree.get_nonterminals():
+        side: set[str] = {t.name for t in clade.get_terminals()} & taxa
+        other = taxa - side
+        if len(side) < 2 or len(other) < 2:
+            continue
+        if collapse_support is not None:
+            conf = _node_support(clade)
+            if conf is not None and conf < collapse_support:
+                collapsed += 1
+                continue
+        smaller = min((side, other), key=lambda s: (len(s), sorted(s)))
+        out.add(frozenset(smaller))
+    return out, collapsed
+
+
 def splits(
     tree: Tree, taxa: set[str], collapse_support: float | None = None
 ) -> set[frozenset[str]]:
@@ -83,21 +130,10 @@ def splits(
     trees with different sampling can be compared.
 
     collapse_support ignores clades whose support falls below the threshold,
-    so that unresolved nodes are not counted as topological disagreement.
+    so that unresolved nodes are not counted as topological disagreement. For
+    a combined "SH-aLRT/UFboot" label the UFboot value is compared.
     """
-    out: set[frozenset[str]] = set()
-    for clade in tree.get_nonterminals():
-        if collapse_support is not None:
-            conf = getattr(clade, "confidence", None)
-            if conf is not None and float(conf) < collapse_support:
-                continue
-        side: set[str] = {t.name for t in clade.get_terminals()} & taxa
-        other = taxa - side
-        if len(side) < 2 or len(other) < 2:
-            continue
-        smaller = min((side, other), key=lambda s: (len(s), sorted(s)))
-        out.add(frozenset(smaller))
-    return out
+    return _splits_counting_collapsed(tree, taxa, collapse_support)[0]
 
 
 def normalised_rf(
@@ -223,6 +259,9 @@ def assess_congruence(
     for a, b in combinations(sorted(trees), 2):
         rf = normalised_rf(trees[a], trees[b], shared, collapse_support)
         res.pairwise_rf[f"{a}|{b}"] = round(rf, 4)
+    n_collapsed = sum(
+        _splits_counting_collapsed(tr, shared, collapse_support)[1] for tr in trees.values()
+    )
 
     vals = list(res.pairwise_rf.values())
     res.mean_rf = round(sum(vals) / len(vals), 4)
@@ -269,7 +308,7 @@ def assess_congruence(
             "rather than transmission"
         )
 
-    if collapse_support is not None:
+    if collapse_support is not None and n_collapsed > 0:
         res.notes.append(
             f"splits with support below {collapse_support} were ignored before "
             "comparison; report this threshold, since RF is sensitive to it and "

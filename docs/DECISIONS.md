@@ -997,3 +997,47 @@ A failing comparison (verdict `regression`) makes the run exit non-zero. If that
 proves too noisy, run the gate with `--exit-zero` in the `publish` rule (option 3
 in home#535); the record is still written. Requesting the comparison for a
 partial build is a change to `select_targets` and to `rule publish`'s input.
+
+## DR-019 — A combined SH-aLRT/UFboot label supports a node with its UFboot value
+
+When IQ-TREE is given both `tree.alrt` and `tree.ufboot` it writes one label per
+internal node, "<SH-aLRT>/<UFboot>". Bio.Phylo keeps that string in
+`clade.name` and leaves `clade.confidence` empty, so `segments.splits` and
+`stages.tree.clade_support` read no support from it. `collapse_support` never
+fired, the congruence report still said weak splits were ignored, and the
+`tree clades` support columns were empty.
+
+### What is decided
+
+For a combined label the UFboot value (the second number) is the node's support.
+It is the value `collapse_support` compares and the value `clade_support`
+reports for a clade's stem and its internal minimum. A plain numeric label is
+read as before. A label that is neither a number nor "number/number" (a real
+clade name) gives no support and does not raise. One private helper,
+`segments._node_support`, does the read for both callers. The "splits with
+support below X were ignored" note is written only when at least one split was
+collapsed.
+
+### Why UFboot
+
+The thresholds in the configs (`segments.collapse_support` 70.0, the `tree
+clades` `--min-support`) are on the UFboot scale. SH-aLRT is a different
+statistic with its own conventional cut-off.
+
+### What was not done
+
+SH-aLRT is not thresholded. Requiring both measures to pass would need a second
+threshold, a config key and a CLI option, which is a separate decision.
+
+### Effect on results
+
+Results change for trees with combined labels: splits below the threshold are
+now collapsed, so a congruence verdict or `max_rf` can differ from earlier runs
+on the same trees, and `tree clades` now reports support. Results for trees
+with single-number labels are unchanged.
+
+### How to revisit
+
+Thresholding SH-aLRT as well is a change to `_node_support` plus a second
+threshold in config. Rerun the congruence step on existing builds that used both
+measures to see whether a verdict moves.
