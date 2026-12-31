@@ -30,13 +30,13 @@ found=0
 while IFS= read -r file; do
   grandfather=0
   if grep -Eq "$grandfathered" <<<"$file"; then grandfather=1; fi
-  # awk drops fenced code blocks but keeps line numbers.
-  # shellcheck disable=SC1111,SC1112  # the curly quotes below are what is being searched for
   # The two specs cite code by name, because a line number goes stale at the
   # next edit to the file it points into. Decision records are history and
   # keep theirs.
   nolines=0
   if grep -Eq '^docs/SPEC-(config|pipeline)\.md$' <<<"$file"; then nolines=1; fi
+  # awk drops fenced code blocks but keeps line numbers.
+  # shellcheck disable=SC1111,SC1112  # the curly quotes below are what is being searched for
   hits="$(awk -v grandfather="$grandfather" -v nolines="$nolines" '
     /^[[:space:]]*```/ { fence = !fence; next }
     fence { next }
