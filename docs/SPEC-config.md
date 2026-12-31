@@ -218,7 +218,7 @@ The section is optional only by being absent. `cfg.get("temporal_signal", {})` (
 | `min_span_years` | float | 5.0 | any | gates.py:188, fallback :192 |
 | `permutations` | int | 1000 | any | gates.py:186, fallback :192 |
 | `on_fail` | string | `stop` | stop, warn, or absent. An explicit `on_fail: null` passes validation (config.py:494) but is a gate bypass: Snakefile:169 uses `.get("on_fail", "stop")`, which returns `None` for an explicit null, and the filter at :170-171 then treats a failing locus as passing, with no warning. Only an absent key gives `stop`. | config.py:494; Snakefile:169 |
-| `max_concentration`, `on_weak` | | | not read | Defect list A. `max_concentration` is unread, but temporal.py hardcodes 0.75 (temporal.py:236, :261): a concentration above 0.75 adds a note and downgrades the verdict from pass to weak, whatever the config says. | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.**
+| `max_concentration`, `on_weak` | | | not read | Defect list A. `max_concentration` is unread, but temporal.py hardcodes 0.75 (temporal.py:239, :264): a concentration above 0.75 adds a note and downgrades the verdict from pass to weak, whatever the config says. | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.**
 
 `on_fail: warn` sends a dataset with no demonstrated clock signal to BEAST. The filter is at Snakefile:170-171; config.py:496-501 is its warning. Snakefile:174-180 is the message printed when the gate blocks (the `stop` case).
 
