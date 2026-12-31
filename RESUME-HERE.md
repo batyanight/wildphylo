@@ -3,7 +3,7 @@
 Where the work stands, for a session picking wildphylo up cold. The nightly
 ticket run reads this file as part of the project's list of work.
 
-Last updated: 2026-12-30
+Last updated: 2026-12-31
 
 ## How to start
 
@@ -36,8 +36,10 @@ tool guarantees, `docs/SPEC-config.md` for the config contract,
 
 ## Current state
 
-Done when: not set for the next phase. The choice between a release and EEEV
-is open on batyanight/home#591, and the option taken gives this line.
+Done when: every box on #2 is ticked, the dry run included.
+
+EEEV comes first and the release later (batyanight/home#591, decided
+2026-12-31).
 
 **Released.** 0.3.1 is on PyPI (`pip install wildphylo`), tagged, with a GitHub
 release. `~/.pypirc` holds a project-scoped token. `main` is green and no pull
@@ -59,26 +61,30 @@ split left to compare reads `unknown` (DR-024). The changelog's "Config" and
   https://pypi.org/manage/project/wildphylo/releases/
 - A misspelt key inside a section passes `config validate` without a message.
   Only top-level keys are checked. #61 holds it and needs a spec first.
-- `docs/SPEC-config.md` cites code by line number, and it and
-  `docs/SPEC-pipeline.md` state what each key and gate does, so a change that
-  moves code or removes a key leaves sentences behind that are no longer true.
-  Correct them in the same pull request.
+- `docs/SPEC-config.md` and `docs/SPEC-pipeline.md` state what each key and
+  gate does, so a change that removes a key or a gate leaves sentences behind
+  that are no longer true. Correct them in the same pull request. Since #64 the
+  two specs cite Python code by name (the prose check refuses a `file.py:N`
+  citation in them), and `tests/test_spec_config_key_tables.py` checks the key
+  tables of `docs/SPEC-config.md`. The `Snakefile:N` citations in
+  `docs/SPEC-config.md` are still line numbers.
 - `docs/DECISIONS.md` and `docs/SPEC-eeev.md` are exempt from the prose check's
   em-dash rule. A test pins that list; it should only shrink.
 
-**Next, in order.** The order of the first and third is the open decision.
+**Next, in order.**
 
-1. A release. The PyPI page is the README and only updates on a release, and
-   #8 changed the README. `CONTRIBUTING.md`, "Releases", has the steps; the
-   upload to PyPI is by hand.
-2. #61: write the spec, then the check for unknown nested keys.
-3. EEEV (#2). The metadata probe and the host coverage report are done. What
+1. EEEV (#2). The metadata probe and the host coverage report are done. What
    is left is the unticked boxes on #2, in the order of `docs/SPEC-eeev.md`
    section 10: the hand-check of locus names, the config and the host table,
    then the dry run. The Q1 extension comes after.
+2. #61: write the spec, then the check for unknown nested keys.
+3. A release, after EEEV. The PyPI page is the README and only updates on a
+   release, and #8 changed the README. `CONTRIBUTING.md`, "Releases", has the
+   steps; the upload to PyPI is by hand. Until then an EEEV repo pins a
+   commit, not a version.
 
-**Blocked on a decision:** batyanight/home#591, above. The Nextstrain alignment
-plan (`docs/PLAN-nextstrain-alignment.md`) is proposed and nothing of it is
+**Blocked on a decision:** nothing. The Nextstrain alignment plan
+(`docs/PLAN-nextstrain-alignment.md`) is proposed and nothing of it is
 implemented. Its order is settled: pathogen repos adopt the layout first,
 wildphylo's own workflow split is last and blocks nothing.
 
