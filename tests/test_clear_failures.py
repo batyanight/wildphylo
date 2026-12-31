@@ -111,6 +111,15 @@ def test_config_with_neither_seeds_nor_n_chains_fails_validation():
     assert any("beast.seeds has 0 entries but n_chains is" in e for e in errors), errors
 
 
+def test_unset_coordinate_reference_accession_warning_says_what_happens():
+    cfg = _cfg()
+    cfg["locus"]["coordinate_reference"].pop("accession", None)
+    _, warnings = cfgmod.validate(cfg)
+    msg = next(w for w in warnings if "coordinate_reference.accession is unset" in w)
+    assert "least-gapped" in msg, msg
+    assert "alignment columns" not in msg, msg
+
+
 # --- keys nothing reads, removed under DR-016 (2026-12-30) -------------------
 
 

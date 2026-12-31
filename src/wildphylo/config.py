@@ -336,9 +336,10 @@ def validate(cfg: dict[str, Any]) -> tuple[list[str], list[str]]:
             errors.append(f"locus.coordinate_reference.cds is not a pair of integers: {cds!r}")
     if not ref.get("accession"):
         warnings.append(
-            "locus.coordinate_reference.accession is unset. Annotation "
-            "positions will fall back to alignment columns, which shift every "
-            "time the dataset changes and silently invalidate saved coordinates"
+            "locus.coordinate_reference.accession is unset. `auspice entropy` "
+            "will use the least-gapped sequence of the alignment as the coordinate "
+            "reference, which can change when the dataset changes and silently "
+            "invalidate saved coordinates"
         )
 
     return _finish(cfg, errors, warnings)

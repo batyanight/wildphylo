@@ -30,6 +30,16 @@ changed number are in `docs/DECISIONS.md`.
 
 ### Behaviour
 
+* `wildphylo auspice entropy` uses `locus.coordinate_reference.accession` (or
+  the `loci` entry named by `--locus`) as the coordinate reference when a
+  sequence with that accession, with or without its version, is in the
+  alignment. It used to ignore the key and pick the least-gapped sequence. When
+  the accession is configured but not in the alignment it logs a warning naming
+  it and uses the least-gapped sequence. `--reference` still wins and
+  `--auto-reference` ignores the key. The config is read from `--config`, which
+  the step already has. The warning for an unset accession now says what
+  happens instead of mentioning alignment columns (wildphylo#15, "Checks that
+  cannot fire"; home#582).
 * `beast xml` refuses an `interval` config whose tips have no usable date
   uncertainty: no `--metadata`, no `date_uncertainty_years` column, or only
   empty or zero values on tips that are not day-precision. It exits 1 before
