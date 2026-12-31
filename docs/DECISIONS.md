@@ -1108,8 +1108,9 @@ and the `tree clades` `--min-support` are one threshold each, not one per measur
   `collapse_support` is set and a tree has such a label. It changes no verdict,
   RF value or exit code. A tree with no internal labels gets no note.
 - When every split of both trees is collapsed, `normalised_rf` returns 0.0 and
-  the verdict is `congruent`. That is true today for plain UFboot labels too and
-  is left as it is, for the owner to decide.
+  the verdict was `congruent` (until DR-024). That was true for plain UFboot
+  labels too and was left as it was, for the owner to decide. (Settled in DR-024: the pair is
+  not compared and reads `unknown`.)
 
 ### Effect on results
 
@@ -1326,3 +1327,90 @@ the old behaviour was intended.
 
 For a pathogen with short informative sequences, set the key in its config. The
 defaults change again only with a new decision record.
+
+---
+
+## DR-024 — A segment pair with no split left to compare is not compared, and reads `unknown`
+
+**Status:** accepted
+**Applies to:** `assess_congruence`, `segments.collapse_support`, `wildphylo gates congruence`
+**Decided by:** owner's ruling, home#584 and home#585, 2026-12-30; `assess_congruence` in `wildphylo/segments.py`, tested in `tests/test_no_split_left.py`
+
+### Decision
+
+Decided 2026-12-30, owner's ruling, home#584. `assess_congruence` collapses every
+split below `collapse_support` before comparing two segment trees. When neither
+tree of a pair keeps a split, nothing can be compared. Before this record the
+distance was 0.0, which is under `congruent_max_rf`, so the pair read
+`congruent` with the note "concatenation is defensible". Now the pair is
+recorded as not compared: it has no entry in `pairwise_rf`, and a note names the
+two segments, gives the threshold and says no split was left to compare, so the
+pair says nothing about congruence. For two segments the verdict is `unknown`
+and concatenation is off. No new verdict. `unknown` is what the check already
+returns when fewer than four taxa are shared by every segment.
+
+Decided 2026-12-30, owner's ruling, home#585. `mean_rf` and `max_rf` are `None`
+(null in `congruence.json`) whenever no pair of trees was compared, in all three
+results that compare nothing: fewer than four shared taxa (`unknown`), a single
+segment (`congruent`, concatenate true) and no split left in any pair. They were
+0.0 in all three. They are numbers whenever at least one pair was compared. The
+verdict, `concatenate`, notes and `pairwise_rf` of the first two are unchanged.
+The congruence report shows "not compared" for a `None`. A pair that was not
+compared is left out of `pairwise_rf` and named in a note. A pair where
+one tree keeps splits and the other keeps none is still compared and gets RF
+1.0. `normalised_rf` still returns 0.0 for two trees with no split; only
+`assess_congruence` treats that case as not compared. A pair of trees with no
+resolved split at all is also not compared when collapsing is off (it was RF 0.0
+and `congruent`); the note then says neither tree has a resolved split.
+Lowering the threshold cannot help such a pair.
+
+### Why
+
+Robinson-Foulds is a count of split differences divided by the number of
+splits. With no split on either side there is nothing to count, and 0.0 was the
+answer to 0/0, read as perfect agreement. Short, weakly supported segments are
+the usual cause, and they are the segments where agreement is least known, so
+the check must not report them as agreeing. `unknown` is the verdict the check
+already uses when it cannot compare, and it already switches concatenation off,
+so no reader of the verdict needs to learn a new value.
+
+### Reading taken for more than two segments
+
+Decided 2026-12-30, owner's ruling, home#585. The ruling in home#584 was written
+for a pair. For more segments the verdict is worked out
+from the pairs that were compared. If no pair was compared, or if the compared
+pairs alone would give `congruent`, the verdict is `unknown`, because an
+untested pair cannot be called congruent. If the compared pairs give `mixed` or
+`decoupled`, that verdict stands. A note is written for every pair that was not
+compared. At the default thresholds this only ever gives `decoupled`: a tree
+with no split against a tree with splits is RF 1.0, so whenever some pairs are
+compared and some are not, the verdict is `decoupled`. The `congruent` and
+`mixed` branches can only be reached with unusual `--congruent-max-rf` or
+`--decoupled-min-rf` values.
+
+### Not done
+
+- A new verdict `unresolved`. It adds a value every reader of the verdict must
+  learn, for the same effect as `unknown` (concatenation off).
+- Keeping `congruent` with a note. A verdict that permits concatenation would
+  still rest on nothing having been compared.
+- Refusing (an error or a non-zero exit). A build of short segments is a normal
+  input, and the report should still be written.
+
+### Cost
+
+A build of short, weakly supported segments that read `congruent` before now
+reads `unknown`. Whatever reads the verdict treats it as it treats `unknown`
+already. Any concatenation that rested on such a verdict needs another look.
+The owner accepted (home#585): "the JSON of a single-segment or
+fewer-than-four-taxa result changes from 0.0 to null, and a script outside the
+repo that compares `max_rf` to a number fails on those." This also settles the last bullet of DR-019, which left the case to the owner.
+
+### How to revisit
+
+Lowering `segments.collapse_support` (or setting it negative to turn collapsing
+off) helps a pair whose splits were collapsed. It cannot help a tree with no
+resolved split at all; that needs better data, such as longer segments. To
+change the verdict, the place is the `max_rf is None` branch and the
+`not_compared` branch in `assess_congruence`. Rerun `gates congruence` on past
+builds of short segments to see which ones move.
