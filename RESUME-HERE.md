@@ -3,7 +3,7 @@
 Where the work stands, for a session picking wildphylo up cold. The nightly
 ticket run reads this file as part of the project's list of work.
 
-Last updated: 2026-12-14
+Last updated: 2026-12-30
 
 ## How to start
 
@@ -26,7 +26,7 @@ tool guarantees, `docs/SPEC-config.md` for the config contract,
 ## Standing rules
 
 - Every change goes through a pull request. `main` requires six checks and a
-  branch that is up to date; a direct push is refused.
+  branch that is up to date.
 - Anything that changes a number (a threshold, a default, a prior) needs a DR
   entry in `docs/DECISIONS.md`.
 - A check that never fires provides no assurance: add a test that makes it
@@ -36,42 +36,53 @@ tool guarantees, `docs/SPEC-config.md` for the config contract,
 
 ## Current state
 
+Done when: not set for the next phase. The choice between a release and EEEV
+is open on batyanight/home#591, and the option taken gives this line.
+
 **Released.** 0.3.1 is on PyPI (`pip install wildphylo`), tagged, with a GitHub
 release. `~/.pypirc` holds a project-scoped token. `main` is green and no pull
 requests are open.
 
+**Merged since 0.3.1, not released.** Everything under `## Unreleased` in
+`CHANGELOG.md`, with DR-016 to DR-024 behind it. The tickets the last version
+of this file listed as next are closed: #5, #8, #11, #12, #13, #14 and #15.
+Some of the changes can make a config that validated on 0.3.1 fail or read
+differently. Three examples: `imprecise_date_policy: exclude` is refused
+(DR-022), two length defaults are 300 (DR-023), and a segment pair with no
+split left to compare reads `unknown` (DR-024). The changelog's "Config" and
+"Behaviour" sections list the rest.
+
 **Not finished.**
 
 - A 0.0.0 placeholder is still live on PyPI and should be yanked. It needs the
-  PyPI web UI and a password, so only Batya can do it:
+  PyPI web UI and a password, so only Batya can do it (batyanight/home#590):
   https://pypi.org/manage/project/wildphylo/releases/
-- `docs/SPEC-pipeline.md` and `docs/SPEC-config.md` were merged without anyone
-  but their author reading them. An adversarial pass corrected 40 statements
-  the code contradicted. Claims still marked unverified in the text are
-  genuinely unverified, mostly things needing a real Snakemake run.
+- A misspelt key inside a section passes `config validate` without a message.
+  Only top-level keys are checked. #61 holds it and needs a spec first.
+- `docs/SPEC-config.md` cites code by line number, and it and
+  `docs/SPEC-pipeline.md` state what each key and gate does, so a change that
+  moves code or removes a key leaves sentences behind that are no longer true.
+  Correct them in the same pull request.
 - `docs/DECISIONS.md` and `docs/SPEC-eeev.md` are exempt from the prose check's
-  em-dash rule (82 instances). A test pins that list; it should only shrink.
+  em-dash rule. A test pins that list; it should only shrink.
 
-**Next, in order.**
+**Next, in order.** The order of the first and third is the open decision.
 
-1. The gate-integrity bugs: #12 first. The comparison gate never fires, because
-   it reads `r_squared` and `slope` at the top level of the temporal report
-   where the real file nests them under `regressions[0]`. Then #11 (an explicit
-   `on_fail: null` lets a failing locus through) and #13 (DRT replicates ignore
-   the date policy).
-2. #14: delete the config keys nothing reads (`substitution_model`,
-   `subsample.strata`, `temporal_signal.on_weak`), and make `config validate`
-   warn on an unknown key so the next dead key is caught when it is added.
-3. #5 and #8 together, then release 0.3.2. Both change the PyPI page, which
-   only updates on a release.
-4. EEEV (#2): the Q2 metadata probe, then the Q1 extension. `docs/SPEC-eeev.md`
-   is the spec; do not start Q1 before the probe has run.
+1. A release. The PyPI page is the README and only updates on a release, and
+   #8 changed the README. `CONTRIBUTING.md`, "Releases", has the steps; the
+   upload to PyPI is by hand.
+2. #61: write the spec, then the check for unknown nested keys.
+3. EEEV (#2). The metadata probe and the host coverage report are done. What
+   is left is the unticked boxes on #2, in the order of `docs/SPEC-eeev.md`
+   section 10: the hand-check of locus names, the config and the host table,
+   then the dry run. The Q1 extension comes after.
 
-**Nothing is blocked on a decision.** The Nextstrain alignment plan
-(`docs/PLAN-nextstrain-alignment.md`) is settled: pathogen repos adopt the
-layout first, wildphylo's own workflow split is last and blocks nothing.
+**Blocked on a decision:** batyanight/home#591, above. The Nextstrain alignment
+plan (`docs/PLAN-nextstrain-alignment.md`) is proposed and nothing of it is
+implemented. Its order is settled: pathogen repos adopt the layout first,
+wildphylo's own workflow split is last and blocks nothing.
 
 ## Suggested skills
 
-`to-spec` before #11, #12 or #13, since each needs a DR entry.
+`to-spec` before #61, and before anything that needs a DR entry.
 `review-before-commit` on any code change touching a gate.
