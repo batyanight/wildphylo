@@ -8,12 +8,11 @@ ignored. These tests exist to keep that from coming back.
 """
 
 import contextlib
-import functools
 import io
 import json
 import logging
 import random
-import tempfile
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace
@@ -79,24 +78,23 @@ def run_cli(*argv):
     return SimpleNamespace(returncode=code, stdout=out.getvalue(), stderr=err.getvalue())
 
 
-@functools.cache
-def default_meta():
+@pytest.fixture
+def day_meta(tmp_path):
     """Metadata in which every aln tip is day-precision with zero uncertainty.
 
     Under an interval config the XML needs this much to be written at all (a
     config with no uncertainty data is refused). With it there is nothing to
-    sample, so these tests keep the fixed tip dates they were written against.
+    sample, so a test that passes it keeps fixed tip dates. Tests that run an
+    interval config pass it explicitly with --metadata.
     """
-    d = Path(tempfile.mkdtemp(prefix="wp-beast-meta-"))
+    p = tmp_path / "day-meta.tsv"
     rows = ["accession\tdate_precision\tdate_uncertainty_years"]
     rows += [f"ACC{i:05d}\tday\t0.0" for i in range(30)]
-    (d / "meta.tsv").write_text("\n".join(rows) + "\n")
-    return d / "meta.tsv"
+    p.write_text("\n".join(rows) + "\n")
+    return p
 
 
 def run(aln, out, *extra):
-    if "--metadata" not in extra:
-        extra = (*extra, "--metadata", default_meta())
     return run_cli(
         "beast",
         "xml",
@@ -146,7 +144,7 @@ def test_no_rate_anywhere_is_an_error():
         resolve_clock_rate({"beast": {"clock_rate_prior": None}}, None)
 
 
-def test_time_scaled_slope_is_rejected(aln, tmp_path):
+def test_time_scaled_slope_is_rejected(aln, tmp_path, day_meta):
     """
     A slope of ~1.0 comes from a time-scaled tree and is a units check, not a
     rate. Using it would centre the clock on 1.0 subs/site/year.
@@ -154,7 +152,9 @@ def test_time_scaled_slope_is_rejected(aln, tmp_path):
     rep = tmp_path / "t.json"
     rep.write_text(json.dumps({"regressions": [{"slope": 1.002}]}))
     cfg = cfg_variant(tmp_path, clock_rate_prior=None, clock_rate_source=None)
-    r = run(aln, tmp_path / "x.xml", "--config", cfg, "--temporal-report", rep)
+    r = run(
+        aln, tmp_path / "x.xml", "--config", cfg, "--temporal-report", rep, "--metadata", day_meta
+    )
     assert "not a substitution rate" in r.stdout
     assert r.returncode == 1  # nothing left to centre the prior on
 
@@ -162,7 +162,7 @@ def test_time_scaled_slope_is_rejected(aln, tmp_path):
 # --- the safety gate --------------------------------------------------------
 
 
-def test_prior_disagreeing_with_data_refuses_to_write(aln, report, tmp_path):
+def test_prior_disagreeing_with_data_refuses_to_write(aln, report, tmp_path, day_meta):
     """
     A prior 49x off the measured slope is what a rate copied from the wrong
     pathogen looks like. Writing the XML anyway would burn days of compute on
@@ -170,15 +170,15 @@ def test_prior_disagreeing_with_data_refuses_to_write(aln, report, tmp_path):
     """
     cfg = cfg_variant(tmp_path, clock_rate_prior=2.5e-2)
     out = tmp_path / "bad.xml"
-    r = run(aln, out, "--config", cfg, "--temporal-report", report)
+    r = run(aln, out, "--config", cfg, "--temporal-report", report, "--metadata", day_meta)
     assert r.returncode == 1
     assert not out.exists(), "an XML was written despite the gate failing"
 
 
-def test_agreeing_prior_passes(aln, report, tmp_path):
+def test_agreeing_prior_passes(aln, report, tmp_path, day_meta):
     cfg = cfg_variant(tmp_path, clock_rate_prior=6.0e-4)
     out = tmp_path / "ok.xml"
-    r = run(aln, out, "--config", cfg, "--temporal-report", report)
+    r = run(aln, out, "--config", cfg, "--temporal-report", report, "--metadata", day_meta)
     assert r.returncode == 0, r.stderr[-800:]
     assert out.is_file()
 
@@ -194,7 +194,7 @@ def test_agreeing_prior_passes(aln, report, tmp_path):
         ("birth_death", "BirthDeath"),
     ],
 )
-def test_tree_prior_is_honoured(aln, tmp_path, prior, marker):
+def test_tree_prior_is_honoured(aln, tmp_path, prior, marker, day_meta):
     """
     A constant-size coalescent assumes a stable, randomly sampled population.
     The CDV clade holding the 1994 Serengeti epidemic has 29 of 82 tips from
@@ -202,7 +202,7 @@ def test_tree_prior_is_honoured(aln, tmp_path, prior, marker):
     """
     cfg = cfg_variant(tmp_path, tree_prior=prior)
     out = tmp_path / f"{prior}.xml"
-    r = run(aln, out, "--config", cfg)
+    r = run(aln, out, "--config", cfg, "--metadata", day_meta)
     assert r.returncode == 0, r.stderr[-800:]
     text = out.read_text()
     assert marker in text
@@ -216,18 +216,18 @@ def test_tree_prior_is_honoured(aln, tmp_path, prior, marker):
         ("strict", "StrictClockModel"),
     ],
 )
-def test_clock_model_is_honoured(aln, tmp_path, model, marker):
+def test_clock_model_is_honoured(aln, tmp_path, model, marker, day_meta):
     cfg = cfg_variant(tmp_path, clock_model=model)
     out = tmp_path / f"{model}.xml"
-    assert run(aln, out, "--config", cfg).returncode == 0
+    assert run(aln, out, "--config", cfg, "--metadata", day_meta).returncode == 0
     assert marker in out.read_text()
 
 
-def test_every_tree_prior_produces_well_formed_xml(aln, tmp_path):
+def test_every_tree_prior_produces_well_formed_xml(aln, tmp_path, day_meta):
     for prior in ("coalescent_constant", "coalescent_skyline", "birth_death"):
         cfg = cfg_variant(tmp_path, tree_prior=prior)
         out = tmp_path / f"wf_{prior}.xml"
-        assert run(aln, out, "--config", cfg).returncode == 0
+        assert run(aln, out, "--config", cfg, "--metadata", day_meta).returncode == 0
         ET.parse(out)
 
 
@@ -440,45 +440,50 @@ def test_interval_with_uncertainty_still_samples_tip_dates(aln, tmp_path):
 # --- date randomisation -----------------------------------------------------
 
 
-def test_single_replicate_mode_writes_one_file(aln, tmp_path):
+def test_single_replicate_mode_writes_one_file(aln, tmp_path, day_meta):
     out = tmp_path / "drt3.xml"
     cfg = cfg_variant(tmp_path)
-    r = run(aln, out, "--config", cfg, "--replicate", 3)
+    r = run(aln, out, "--config", cfg, "--replicate", 3, "--metadata", day_meta)
     assert r.returncode == 0, r.stderr[-800:]
     text = out.read_text()
     assert "DATE-RANDOMISED REPLICATE 3" in text
     ET.fromstring(text)
 
 
-def test_replicates_differ_from_each_other(aln, tmp_path):
+def test_replicates_differ_from_each_other(aln, tmp_path, day_meta):
     cfg = cfg_variant(tmp_path)
-    run(aln, tmp_path / "r1.xml", "--config", cfg, "--replicate", 1)
-    run(aln, tmp_path / "r2.xml", "--config", cfg, "--replicate", 2)
+    run(aln, tmp_path / "r1.xml", "--config", cfg, "--replicate", 1, "--metadata", day_meta)
+    run(aln, tmp_path / "r2.xml", "--config", cfg, "--replicate", 2, "--metadata", day_meta)
     assert (tmp_path / "r1.xml").read_text() != (tmp_path / "r2.xml").read_text()
 
 
-def test_randomised_replicate_does_not_sample_tip_dates(aln, tmp_path):
+def test_randomised_replicate_does_not_sample_tip_dates(aln, tmp_path, day_meta):
     """
     The DRT asks whether the REAL dates carry signal. Sampling shuffled dates
     within their windows would blur the very thing being tested.
     """
     cfg = cfg_variant(tmp_path)
     out = tmp_path / "drt1.xml"
-    run(aln, out, "--config", cfg, "--replicate", 1)
+    run(aln, out, "--config", cfg, "--replicate", 1, "--metadata", day_meta)
     assert "TipDatesRandomWalker" not in out.read_text()
 
 
 # --- provenance in the output -----------------------------------------------
 
 
-def test_xml_header_records_where_the_rate_came_from(aln, report, tmp_path):
+def test_xml_header_records_where_the_rate_came_from(aln, report, tmp_path, day_meta):
     """
     An uncited rate in a generated file is how an assumption becomes a result.
     The header has to say which it was.
     """
     cfg = cfg_variant(tmp_path, clock_rate_prior=None, clock_rate_source=None)
     out = tmp_path / "prov.xml"
-    assert run(aln, out, "--config", cfg, "--temporal-report", report).returncode == 0
+    assert (
+        run(
+            aln, out, "--config", cfg, "--temporal-report", report, "--metadata", day_meta
+        ).returncode
+        == 0
+    )
     header = out.read_text()[:1200]
     assert "rate provenance" in header
     assert "measured root-to-tip" in header
@@ -488,7 +493,7 @@ def test_xml_header_records_where_the_rate_came_from(aln, report, tmp_path):
 
 
 @pytest.fixture
-def build(aln, tmp_path):
+def build(aln, tmp_path, day_meta):
     """A build dir for the cdv fixture config holding the locus H subsample."""
     from wildphylo.layout import BuildLayout
 
@@ -501,7 +506,7 @@ def build(aln, tmp_path):
     sub.write_text(aln.read_text())
     # The subsample's metadata, as the subsample step writes it; the xml step
     # reads it from the build dir when --metadata is not given.
-    layout.subsample_metadata("H").write_text(default_meta().read_text())
+    layout.subsample_metadata("H").write_text(day_meta.read_text())
     return cfg, layout
 
 
@@ -586,3 +591,180 @@ def test_tip_missing_from_metadata_is_named_as_missing(aln, tmp_path):
     assert r.returncode == 1
     assert "missing from" in r.stdout + r.stderr
     assert "not day-precision" not in r.stdout + r.stderr
+
+
+# --- refusal details (review of the interval refusal) -----------------------
+
+
+def write_table(tmp_path, text, name="raw.tsv"):
+    p = tmp_path / name
+    p.write_text(text)
+    return p
+
+
+def refuse(aln, tmp_path, *meta_args):
+    """Run an interval config that must be refused; return (result, xml, traits)."""
+    out = tmp_path / "i.xml"
+    r = run(aln, out, "--config", cfg_variant(tmp_path), *meta_args)
+    return r, out, out.with_suffix(".traits.txt")
+
+
+def refusal_scenarios(tmp_path):
+    """name -> --metadata args, one per branch of the refusal."""
+    sub = {}
+    for n in ("zeros", "blanks", "missing"):
+        sub[n] = tmp_path / n
+        sub[n].mkdir()
+    no_prec = write_table(
+        tmp_path,
+        "accession\tdate_uncertainty_years\n" + "".join(f"ACC{i:05d}\t0.0\n" for i in range(30)),
+        "noprec.tsv",
+    )
+    return {
+        "no metadata": (),
+        "no uncertainty column": (
+            "--metadata",
+            write_meta(tmp_path, uncertainty=0, drop_column=True),
+        ),
+        "zeros on year tips": ("--metadata", write_meta(sub["zeros"], uncertainty=0.0)),
+        "blanks on year tips": ("--metadata", write_meta(sub["blanks"], uncertainty="")),
+        "no precision column": ("--metadata", no_prec),
+        "tips missing": (
+            "--metadata",
+            write_table(
+                sub["missing"],
+                "accession\tdate_precision\tdate_uncertainty_years\nACC00001\tday\t0\n",
+            ),
+        ),
+    }
+
+
+SCENARIOS = [
+    "no metadata",
+    "no uncertainty column",
+    "zeros on year tips",
+    "blanks on year tips",
+    "no precision column",
+    "tips missing",
+]
+
+
+@pytest.mark.parametrize("name", SCENARIOS)
+def test_refused_run_writes_no_file(aln, tmp_path, name):
+    """A refused run must not leave a traits file behind with no XML to go with it."""
+    r, out, traits = refuse(aln, tmp_path, *refusal_scenarios(tmp_path)[name])
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert not out.exists()
+    assert not traits.exists(), "the traits file was written before the refusal"
+    assert list(tmp_path.glob("*.traits.txt")) == []
+
+
+@pytest.mark.parametrize("name", SCENARIOS)
+def test_refusal_names_the_real_fix_first_and_midpoint_last(aln, tmp_path, name):
+    r, _, _ = refuse(aln, tmp_path, *refusal_scenarios(tmp_path)[name])
+    text = " ".join((r.stdout + r.stderr).split())
+    assert "Or set imprecise_date_policy to midpoint" in text
+    assert text.count("midpoint") == 1
+    assert text.rstrip().endswith("fixed dates."), text
+
+
+def test_no_metadata_message_says_to_pass_metadata_first(aln, tmp_path):
+    r, _, _ = refuse(aln, tmp_path)
+    text = r.stdout + r.stderr
+    assert text.index("--metadata") < text.index("midpoint")
+    assert "Set imprecise_date_policy to midpoint" not in text
+
+
+def test_metadata_without_accession_column_is_a_named_refusal(aln, tmp_path):
+    meta = write_table(tmp_path, "id\tdate_uncertainty_years\nACC00001\t0.5\n")
+    r, out, traits = refuse(aln, tmp_path, "--metadata", meta)
+    text = r.stdout + r.stderr
+    assert r.returncode == 1
+    assert "Traceback" not in text
+    assert str(meta) in text
+    assert "accession" in text
+    assert not out.exists()
+    assert not traits.exists()
+
+
+def test_empty_metadata_file_is_a_named_refusal(aln, tmp_path):
+    meta = write_table(tmp_path, "")
+    r, out, traits = refuse(aln, tmp_path, "--metadata", meta)
+    text = r.stdout + r.stderr
+    assert r.returncode == 1
+    assert "Traceback" not in text
+    assert str(meta) in text
+    assert "empty" in text
+    assert not out.exists()
+    assert not traits.exists()
+
+
+def test_duplicate_accession_rows_do_not_fake_a_precision_problem(aln, tmp_path):
+    """Rows are not tips: a repeated accession on an all-day build still has
+    nothing to sample, and must pass."""
+    meta = write_meta(tmp_path, uncertainty=0.0, precision="day")
+    meta.write_text(meta.read_text() + "ACC00003\tday\t0.0\nACC00004\tday\t0.0\n")
+    out = tmp_path / "i.xml"
+    r = run(aln, out, "--config", cfg_variant(tmp_path), "--metadata", meta)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert out.exists()
+
+
+def test_uncertainty_without_precision_column_names_the_missing_column(aln, tmp_path):
+    meta = write_table(
+        tmp_path,
+        "accession\tdate_uncertainty_years\n" + "".join(f"ACC{i:05d}\t0.0\n" for i in range(30)),
+    )
+    r, _, _ = refuse(aln, tmp_path, "--metadata", meta)
+    text = r.stdout + r.stderr
+    assert r.returncode == 1
+    assert "date_precision" in text
+    assert str(meta) in text
+    assert "not day-precision" not in text
+
+
+def test_blank_and_zero_values_are_told_apart_and_tips_named(aln, tmp_path):
+    def unc(i):
+        return "" if i < 12 else "0.0"
+
+    meta = write_meta(tmp_path, uncertainty=unc, precision="year")
+    r, _, _ = refuse(aln, tmp_path, "--metadata", meta)
+    text = r.stdout + r.stderr
+    assert r.returncode == 1
+    assert "12 blank" in text
+    assert "18 zero" in text
+    assert "ACC00000" in text
+    assert len(set(re.findall(r"ACC\d{5}", text))) == 10  # names at most 10 of the 30
+
+
+def test_only_zeros_is_called_zeros_not_blanks(aln, tmp_path):
+    meta = write_meta(tmp_path, uncertainty=0.0, precision="year")
+    r, _, _ = refuse(aln, tmp_path, "--metadata", meta)
+    text = r.stdout + r.stderr
+    assert "zero" in text
+    assert "blank" not in text
+
+
+def test_only_blanks_is_called_blanks_not_zeros(aln, tmp_path):
+    meta = write_meta(tmp_path, uncertainty="", precision="year")
+    r, _, _ = refuse(aln, tmp_path, "--metadata", meta)
+    text = r.stdout + r.stderr
+    assert "blank" in text
+    assert "zero" not in text
+
+
+def test_mixed_build_still_passes_with_a_fixed_midpoint(aln, tmp_path):
+    """Pinned, not endorsed: one year-precision tip with zero uncertainty among
+    tips that have some still gets a fixed midpoint (DR-020, Not done)."""
+    meta = write_meta(tmp_path, uncertainty=lambda i: 0.0 if i == 0 else 0.5)
+    out = tmp_path / "i.xml"
+    r = run(aln, out, "--config", cfg_variant(tmp_path), "--metadata", meta)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "tipdate." in out.read_text()
+
+
+def test_the_check_is_private():
+    from wildphylo.stages import beast
+
+    assert hasattr(beast, "_tip_uncertainty_problem")
+    assert not hasattr(beast, "tip_uncertainty_problem")
