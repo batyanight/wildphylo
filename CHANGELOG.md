@@ -18,9 +18,10 @@ changed number are in `docs/DECISIONS.md`.
 
 * `beast xml` refuses an `interval` config whose tips have no usable date
   uncertainty: no `--metadata`, no `date_uncertainty_years` column, or only
-  empty or zero values on tips that are not day-precision. It exits 1 and names
-  the input. It used to write fixed tip dates with a NOTE and exit 0. A build
-  of only day-precision tips still passes.
+  empty or zero values on tips that are not day-precision. It exits 1 before
+  writing any file and names the input and the fix (DR-020). A hand run of
+  `beast xml` with `--aln` and no `--metadata` under the interval policy now
+  exits 1. It used to write fixed tip dates with a NOTE and exit 0. A build of only day-precision tips still passes.
 * `rule all` requests the build comparison (`build_comparison.md`) for a
   single-locus config, so a default run compares the rebuild with the previous
   build. It is not requested when a locus is blocked by `on_fail: stop` (the

@@ -997,3 +997,60 @@ A failing comparison (verdict `regression`) makes the run exit non-zero. If that
 proves too noisy, run the gate with `--exit-zero` in the `publish` rule (option 3
 in home#535); the record is still written. Requesting the comparison for a
 partial build is a change to `select_targets` and to `rule publish`'s input.
+
+## DR-020 — An interval config whose metadata gives no tip any date uncertainty is refused
+
+**Status:** accepted
+**Applies to:** `dates.imprecise_date_policy: interval`, `wildphylo beast xml`
+**Decided by:** `_tip_uncertainty_problem` in `wildphylo/stages/beast.py`, tested in `tests/test_beast_xml.py`
+
+### Decision
+
+With `imprecise_date_policy: interval`, `beast xml` exits 1 with a named message
+when the metadata gives no tip any date uncertainty. It used to print a NOTE,
+write fixed midpoint tip dates and exit 0. The refusal happens before any output
+is written, so a refused run leaves no traits file or XML. The cases:
+
+- no `--metadata`, or the file does not exist;
+- the file is empty, has no `accession` column, or has no `date_uncertainty_years` column;
+- a tip is missing from the file;
+- no `date_precision` column, so day-precision tips cannot be told from imprecise ones;
+- the tips that are not day-precision have only blank or zero uncertainty.
+
+A build whose tips are all day-precision still passes: zero is the true
+uncertainty there and there is nothing to sample. Non-interval policies are unchanged.
+
+### Why
+
+A fixed midpoint under an interval config reports an HPD narrower than the data
+support, and nothing in the output says so (DR-001: the point of choosing
+`interval` is that the dates are not known to the day). A NOTE in a log nobody
+reads after a multi-day chain is not a gate. Each message names the real fix
+first (pass `--metadata`, re-run curate) and offers `midpoint` last, as the
+fallback for someone who does accept fixed dates.
+
+### Consequence for hand runs
+
+`beast xml --aln X` with no `--metadata` under the interval policy now exits 1.
+The Snakemake workflow already passes the subsample's metadata.
+
+### Alternatives considered
+
+- Keep the NOTE and exit 0: the status quo, which produces the silent narrow HPD.
+- Fall back to `midpoint` automatically with a warning: it changes the declared
+  policy without the user choosing it, so the run no longer matches its config.
+- A bypass flag: `CLAUDE.md` bars bypass flags without a decision record, and the
+  config already has the escape (`midpoint`).
+
+### Not done
+
+The mixed build is not refused. If a tip that is not day-precision has zero or
+blank uncertainty, or a tip is missing from the metadata, while other tips do
+have uncertainty, that tip still gets a fixed midpoint and the run passes. Only
+the case where no tip has any uncertainty is refused. Whether to refuse the
+mixed build is the owner's decision and is not made here.
+
+### How to revisit
+
+Refusing the mixed build is a change to the condition that calls
+`_tip_uncertainty_problem` (it is only called when no tip has uncertainty).
