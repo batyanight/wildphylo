@@ -113,3 +113,6 @@ dist/
 # chain started from the repo root drops its posterior log here. See the open
 # item in docs/PLAN-stages.md.
 /H_*_drt*.log
+
+# Linked worktrees live here (home#654)
+.worktrees/
