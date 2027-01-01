@@ -1,0 +1,20 @@
+{
+  "pathogen": "cdv-smoke",
+  "build_date": "20261111",
+  "config_path": "/Users/batya/wildphylo/config/pathogen/cdv-smoke.yaml",
+  "config_sha256": "cf97b439b647033c52964c12c85176d76fb16489ac85f2b400c0029c14ef9d25",
+  "config_warnings": [
+    "fetch.max_records = 150 caps the download at the first 150 records NCBI returns: a capped fetch is a smoke test, not an analysis. Do not publish from it",
+    "host groups absent from hosts.dta_states and excluded from the trait analysis: ailurid, other, pinniped, primate, unknown, ursid, viverrid",
+    "discrete trait has 5 states -> 10 transition rates to estimate. Rates far outnumbering informative transitions is the usual cause of an unresolved root"
+  ],
+  "n_accessions": 150,
+  "platform": "macOS-27.2-arm64-arm-64bit",
+  "python": "3.11.16",
+  "tools": {
+    "mafft": "",
+    "iqtree3": "IQ-TREE version 3.1.4 for MacOS ARM 64-bit built Sep 29 2026",
+    "beast": "BEAST v2.7.7"
+  },
+  "git_commit": "392c5b84f89bff9b3b2bea8e643518d424a24003"
+}

@@ -1,0 +1,30 @@
+{
+  "n_tips": 143,
+  "span_years": 19.086000000000013,
+  "earliest": 2007.5,
+  "latest": 2026.586,
+  "precision_counts": {
+    "unknown": 143
+  },
+  "frac_year_only": 0.0,
+  "occupancy": 0.75,
+  "concentration": 0.9440559440559441,
+  "regressions": [
+    {
+      "rooting": "given",
+      "n": 143,
+      "slope": 0.0036358023570768143,
+      "intercept": -6.20574838604645,
+      "r_squared": 0.06599634059897365,
+      "correlation": 0.2568975293749896,
+      "x_intercept": 1706.844260653341
+    }
+  ],
+  "permutation_p": 0.000999000999000999,
+  "permutation_n": 1000,
+  "verdict": "weak",
+  "notes": [
+    "R^2 = 0.066 is below 0.1; the clock signal is weak",
+    "94% of tips fall within a single 10-year window; any TMRCA far outside the sampled period is extrapolation, and its credible interval will understate that"
+  ]
+}
