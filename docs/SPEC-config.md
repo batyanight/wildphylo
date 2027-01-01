@@ -2,7 +2,7 @@
 
 Status: draft, written from the code on 2026-12-14. The code is the fact. Where `config/pathogen/_template.yaml` or a docstring disagrees with the code, this document says what the code does and records the disagreement as a defect.
 
-Evidence standard. Every key below was traced to the module that reads it, with the file and the function or constant that reads it (Snakefile reads keep `Snakefile:line`). "Not read" means a grep over `src/wildphylo` found no read of the key outside `config.py`, which only validates. Grep does not see a read through an unusual variable name, so "not read" carries that limit. The statements about which keys the Snakefile requires were tested by dry runs of a minimal config (see "Worked minimal config").
+Evidence standard. Every key below was traced to the module that reads it, with the file and the function or constant that reads it (Snakefile reads name the rule or block). "Not read" means a grep over `src/wildphylo` found no read of the key outside `config.py`, which only validates. Grep does not see a read through an unusual variable name, so "not read" carries that limit. The statements about which keys the Snakefile requires were tested by dry runs of a minimal config (see "Worked minimal config").
 
 Terms follow `GLOSSARY.md`. The glossary has no term for a key that is accepted but never read, so this document says "unread key". It also has no term for the Snakefile's own config reads (`build_date`, `accept_unreviewed`) or for `whole_genome`; they are named by their key.
 
@@ -16,9 +16,9 @@ Three things this contract does not promise:
 2. A config that runs is not thereby a config that gives a usable result. Several scientific errors are warnings, and several are not detected at all (see "Configs that validate and are still wrong").
 3. A key in the template is not thereby a key that does anything. Seventeen template keys are unread (see "Defect list A").
 
-Loading. `config.load()` (`config.py`, `load()`) parses the YAML, adds `_path`, calls `validate()`, raises `ConfigError` listing every error, and otherwise stores the warnings in `cfg["_warnings"]` (`config.py`, `load()`). The Snakefile does not call `load()`. Snakemake's `--configfile` loads the YAML itself, so the Snakefile sets `config["_path"]` from `workflow.configfiles[0]` (Snakefile:39), calls `cfgmod.validate(config)` (Snakefile:41), raises `WorkflowError` on errors (:43) and logs warnings to the Snakemake logger (:45-46). It never sets `_warnings`; the provenance rule records the module-level `warnings` list (Snakefile:626). `_path` and `_warnings` are injected by code and must not appear in a config file.
+Loading. `config.load()` (`config.py`, `load()`) parses the YAML, adds `_path`, calls `validate()`, raises `ConfigError` listing every error, and otherwise stores the warnings in `cfg["_warnings"]` (`config.py`, `load()`). The Snakefile does not call `load()`. Snakemake's `--configfile` loads the YAML itself, so the Snakefile sets `config["_path"]` from `workflow.configfiles[0]`, calls `cfgmod.validate(config)`, raises `WorkflowError` on errors and logs warnings to the Snakemake logger (all four in the Snakefile, configuration block). It never sets `_warnings`; the provenance rule records the module-level `warnings` list (Snakefile, rule `provenance`). `_path` and `_warnings` are injected by code and must not appear in a config file.
 
-Paths. A relative path in a config (`hosts.table`, `references.table`, `exclude.vaccine_patterns_file`) resolves through `resolve_path` (`config.py`, `resolve_path()`): absolute as given, else relative to the working directory, else relative to each ancestor of the config file, nearest first. `exclude.vaccine_patterns_file` is read through `resolve_path` in `_curate`. A limit remains for `hosts.table` in a Snakemake run: the curate rule takes the raw value as a Snakemake input (`config["hosts"]["table"]`, Snakefile:245), so a relative `hosts.table` that `resolve_path` would find through a config-file ancestor can still be a missing input when the working directory is not the repo root. Read from the code, not reproduced in a run. Run Snakemake from the repo root, or use absolute paths.
+Paths. A relative path in a config (`hosts.table`, `references.table`, `exclude.vaccine_patterns_file`) resolves through `resolve_path` (`config.py`, `resolve_path()`): absolute as given, else relative to the working directory, else relative to each ancestor of the config file, nearest first. `exclude.vaccine_patterns_file` is read through `resolve_path` in `_curate`. A limit remains for `hosts.table` in a Snakemake run: the curate rule takes the raw value as a Snakemake input (`config["hosts"]["table"]`, Snakefile, rule `curate`), so a relative `hosts.table` that `resolve_path` would find through a config-file ancestor can still be a missing input when the working directory is not the repo root. Read from the code, not reproduced in a run. Run Snakemake from the repo root, or use absolute paths.
 
 ## What must be present
 
@@ -37,8 +37,8 @@ Layer 3, required by the Snakefile and not by `validate()`. A config missing any
 | `alignment.mafft_args` | 289 | KeyError at parse if `alignment` is absent, or present with other keys but not this one. TypeError only if `alignment:` is null or empty (`None` is not subscriptable). |
 | `tree.model` | 312 | KeyError at parse |
 | `subsample.target_tips`, `subsample.seed`, `subsample.year_bin` | 403-405 | KeyError at parse |
-| `beast.date_randomisation` (the section) and its `replicates` | 556 | KeyError at parse, even when `date_randomisation.enabled` is false. Snakefile:556 hard-indexes `config["beast"]["date_randomisation"]["replicates"]`, so deleting the whole section fails too. The section is required. |
-| `beast.burnin_fraction` | 520 | Not a parse failure. The lookup is inside a lambda (Snakefile:520) and a dry run passes without it. The convergence, trait-signal and date-randomisation gates fall back to 0.10 when it is absent (`gates.py`, `convergence()`, `trait_signal()`, `drt()`), so only the `mcc_tree` rule fails, after every BEAST chain and the convergence gate have run. |
+| `beast.date_randomisation` (the section) and its `replicates` | 556 | KeyError at parse, even when `date_randomisation.enabled` is false. Snakefile, rule `drt_summary` hard-indexes `config["beast"]["date_randomisation"]["replicates"]`, so deleting the whole section fails too. The section is required. |
+| `beast.burnin_fraction` | 520 | Not a parse failure. The lookup is inside a lambda in the `params` of Snakefile, rule `mcc_tree` and a dry run passes without it. The convergence, trait-signal and date-randomisation gates fall back to 0.10 when it is absent (`gates.py`, `convergence()`, `trait_signal()`, `drt()`), so only the `mcc_tree` rule fails, after every BEAST chain and the convergence gate have run. |
 
 Verification: each parse-time row was produced by deleting that key from a validating config and running `snakemake -n`. The `burnin_fraction` row was produced the same way and the dry run succeeded.
 
@@ -52,18 +52,18 @@ Column meaning. Required: "V" validate() enforces it, "S" the Snakefile indexes 
 
 | Key | Type | Required | Default | Read by |
 |---|---|---|---|---|
-| `id` | string | V | none | Snakefile:48 (names `builds/<id>/`), `layout.py`, `from_config()`, `at()`, curate.py (log), `auspice.py`, `dataset()` (title fallback) |
+| `id` | string | V | none | Snakefile, configuration block (`PATHOGEN`; names `builds/<id>/`), `layout.py`, `from_config()`, `at()`, curate.py (log), `auspice.py`, `dataset()` (title fallback) |
 | `name` | string | V | none | `config.py`, `_run_cli()` output, curate.py log |
 | `scientific_name` | string | no | not read | Defect list A |
-| `virus` | mapping | no | absent means `segmented: false` | `config.py`, `validate()`; Snakefile:123; `preflight.py`, `check_clock_prior()`. Absent from the template (Defect list B) |
-| `build_date` | `YYYYMMDD` string | no | today | Snakefile:55-56, passed as `--config build_date=`. Not a file key by convention (GLOSSARY: build date). |
-| `accept_unreviewed` | bool | no | false | Snakefile:267. Passes `--accept-unreviewed` to the review gate. Absent from the template. |
+| `virus` | mapping | no | absent means `segmented: false` | `config.py`, `validate()`; Snakefile, configuration block (`SEGMENTED`); `preflight.py`, `check_clock_prior()`. Absent from the template (Defect list B) |
+| `build_date` | `YYYYMMDD` string | no | today | Snakefile, configuration block (`BUILD`), passed as `--config build_date=`. Not a file key by convention (GLOSSARY: build date). |
+| `accept_unreviewed` | bool | no | false | Snakefile, rule `review_gate`. Passes `--accept-unreviewed` to the review gate. Absent from the template. |
 
 `virus` keys:
 
 | Key | Type | Default | Effect |
 |---|---|---|---|
-| `virus.segmented` | bool | false | Turns on the segment checks in validate() (`config.py`, `validate()`), the congruence gate (Snakefile:123-125) and the isolate key. Only meaningful with `loci`. |
+| `virus.segmented` | bool | false | Turns on the segment checks in validate() (`config.py`, `validate()`), the congruence gate (Snakefile, configuration block, `CONGRUENCE`) and the isolate key. Only meaningful with `loci`. |
 | `virus.reassortment_expected` | | | Removed 2026-12-30 (DR-016, home#586). Read by no code since the concatenate check was dropped (home#372, 2026-12-16). A config that still sets it is ignored without a message. |
 | `virus.expected_rate_range` | `[lo, hi]` | none | Read and applied in `preflight.py`, `check_clock_prior()`, only when `beast.clock_rate_prior` is non-null (a null prior returns early). A prior outside the range is a warning, not an error. |
 
@@ -90,7 +90,7 @@ Keys of `locus`, and of each entry of `loci`:
 
 | Key | Type | Required | Default when absent | Accepted | Read by |
 |---|---|---|---|---|---|
-| `name` | string | S | none | unique across `loci` (`config.py`, `validate()`) | Snakefile:84-88; becomes the `{locus}` wildcard |
+| `name` | string | S | none | unique across `loci` (`config.py`, `validate()`) | Snakefile, configuration block (`LOCI`); becomes the `{locus}` wildcard |
 | `aliases` | list of strings | V | none | at least one | `config.py`, `validate()`; `curate.py`, `extract_locus()` |
 | `expected_length` | int | no | none | any | `curate.py`, `extract_locus()`, `_curate()`; `config.py`, `validate()` |
 | `min_usable_length` | int | no | 300 on all three paths (DR-023, 2026-12-30; the annotation-extraction path used 0) | any | `curate.py`, `extract_locus()`, `_curate()` |
@@ -108,7 +108,7 @@ Keys that `validate()` checks only on an entry of `loci`. The code also reads `s
 
 | Key | Type | Default | Accepted | Read by |
 |---|---|---|---|---|
-| `analyse` | bool | false | at least one entry must be true (`config.py`, `validate()`) | `config.py`, `validate()`; Snakefile:84; `stepargs.py`, `loci()`; `curate.py`, `loci_of()` |
+| `analyse` | bool | false | at least one entry must be true (`config.py`, `validate()`) | `config.py`, `validate()`; Snakefile, configuration block (`LOCI`); `stepargs.py`, `loci()`; `curate.py`, `loci_of()` |
 | `segment` | string | none | matched against the record's segment qualifier | `curate.py`, `extract_locus()` |
 | `clock_rate_prior` | float | falls back to `beast.clock_rate_prior` | in [1e-9, 1e-1] (checked on `loci` only) | `config.py`, `validate()`; `beastxml.py`, `resolve_clock_rate()` |
 | `clock_rate_source` | string | none | any | `config.py`, `validate()`; `beastxml.py`, `resolve_clock_rate()` |
@@ -136,7 +136,7 @@ Read only when `loci` is set. In validate() the checks run only when `virus.segm
 
 | Key | Type | Default | Accepted | Read by |
 |---|---|---|---|---|
-| `segments.congruence_gate` | bool | true | any | `config.py`, `validate()`; Snakefile:125 |
+| `segments.congruence_gate` | bool | true | any | `config.py`, `validate()`; Snakefile, configuration block (`CONGRUENCE`) |
 | `segments.collapse_support` | number | 70.0 | any. A negative number disables collapsing (`gates.py`, `congruence()`). Compared with the node's support; for a combined support label (`SH-aLRT/UFboot`) that is the UFboot value (DR-019). | `gates.py`, `congruence()`; `segments.py`, `assess_congruence()` |
 | `segments.reassortant_threshold` | number | 0.6 | any | `gates.py`, `congruence()`; `segments.py`, `assess_congruence()` |
 | `segments.isolate_key` | string | `isolate` | any | `curate.py`, `_curate()`. Has effect only when more than one locus is analysed (`use_isolate = len(loci) > 1`, `curate.py`, `_curate()`). |
@@ -147,7 +147,7 @@ Read only when `loci` is set. In validate() the checks run only when `virus.segm
 
 | Key | Type | Required | Default when absent | Accepted | Read by |
 |---|---|---|---|---|---|
-| `hosts.table` | path | V | none | a file `load_host_table` parses | `config.py`, `_finish()`; `curate.py`, `_curate()`; Snakefile:245 |
+| `hosts.table` | path | V | none | a file `load_host_table` parses | `config.py`, `_finish()`; `curate.py`, `_curate()`; Snakefile, rule `curate` |
 | `hosts.wild_groups` | list of host groups | no | none: an omitted key is a usage error in `beast subsample` (DR-015) | groups the table produces; others warn. `wild_groups: null` is a validation error ("hosts.wild_groups is null; give it a list or remove the key"); an empty list is a warning. Write `[]` for no wild groups; omitting the key is a validate() warning and a `beast subsample` usage error. | `beast.py`, `subsample()` |
 | `hosts.reservoir_candidates` | | | Removed 2026-12-30 under DR-016 | Nothing read it. A config that still sets it is ignored without a message. | |
 | `hosts.min_group_size` | int | no | 5 | any | `preflight.py`, `check_trait_states()`, which `beast.py`, `_xml()` calls when `beast.discrete_trait.enabled` is true, `--no-trait` is not given and a config is given (see below). A host group below it is a warning. |
@@ -185,13 +185,13 @@ With `include_as_anchors: false`, `references.table` is never opened (`curate.py
 
 | Key | Type | Required | Default when absent | Read by |
 |---|---|---|---|---|
-| `alignment.mafft_args` | string | S | none | Snakefile:289 |
+| `alignment.mafft_args` | string | S | none | Snakefile, rule `align` |
 | `alignment.max_gap_fraction` | float | no | 0.5 | `align.py`, `DEFAULT_GAP_THRESHOLD`, `_resolve_thresholds()` |
 | `alignment.min_identity_to_consensus` | float | no | 0.80 | `align.py`, `DEFAULT_IDENTITY_THRESHOLD`, `_resolve_thresholds()` |
 | `alignment.max_ambiguity_fraction` | float | no | 0.05 | `align.py`, `DEFAULT_AMBIGUITY_THRESHOLD`, `_resolve_thresholds()` |
 | `alignment.aligner`, `alignment.trim` | | | not read | Defect list A |
 
-The Snakefile hardcodes `threads: 4` for the MAFFT rule (Snakefile:290).
+The Snakefile hardcodes `threads: 4` for the MAFFT rule (Snakefile, rule `align`).
 
 Defect: the template sets `max_gap_fraction: 0.60` (template line 103); the code default is 0.5. Config values win when present (`align.py`, `_resolve_thresholds()`), and a config that cannot be read raises instead of falling back (`align.py`, `_resolve_thresholds()`).
 
@@ -199,14 +199,14 @@ Defect: the template sets `max_gap_fraction: 0.60` (template line 103); the code
 
 | Key | Type | Required | Default when absent | Accepted | Read by |
 |---|---|---|---|---|---|
-| `tree.model` | string | S | none | an IQ-TREE `-m` argument | Snakefile:312 |
-| `tree.ufboot` | int | no | flag omitted | falsy omits `-B` | Snakefile:317-318 |
-| `tree.alrt` | int | no | flag omitted | falsy omits `-alrt` | Snakefile:319-320 |
-| `tree.fast` | bool | no | false | bool only | `config.py`, `validate()`; Snakefile:322 |
-| `tree.seed` | int | no | 20260819 | int >= 0 | `config.py`, `DEFAULT_TREE_SEED`, `validate()`; Snakefile:323 |
-| `tree.extra_args` | string | no | empty | any | Snakefile:324. Absent from the template. |
-| `tree.binary` | string | no | first found of `iqtree3`, `iqtree2`, `iqtree` on PATH; if none is found the `ml_tree` rule stops when it runs, with a message naming the three names and `tree.binary` (a dry run still works) | any | Snakefile:107-119. Absent from the template. |
-| `tree.method` | | | not read | Defect list A. `tree.threads` was removed 2026-12-30 under DR-016 (nothing read it; a config that still sets it is ignored without a message). The Snakefile hardcodes `threads: 8` (Snakefile:327). The `drt_run` rule uses `threads: 2` and BEAST seed `1{rep}` (Snakefile:540-543). |
+| `tree.model` | string | S | none | an IQ-TREE `-m` argument | Snakefile, rule `ml_tree` |
+| `tree.ufboot` | int | no | flag omitted | falsy omits `-B` | Snakefile, rule `ml_tree` |
+| `tree.alrt` | int | no | flag omitted | falsy omits `-alrt` | Snakefile, rule `ml_tree` |
+| `tree.fast` | bool | no | false | bool only | `config.py`, `validate()`; Snakefile, rule `ml_tree` |
+| `tree.seed` | int | no | 20260819 | int >= 0 | `config.py`, `DEFAULT_TREE_SEED`, `validate()`; Snakefile, rule `ml_tree` |
+| `tree.extra_args` | string | no | empty | any | Snakefile, rule `ml_tree`. Absent from the template. |
+| `tree.binary` | string | no | first found of `iqtree3`, `iqtree2`, `iqtree` on PATH; if none is found the `ml_tree` rule stops when it runs, with a message naming the three names and `tree.binary` (a dry run still works) | any | Snakefile, configuration block (`IQTREE`). Absent from the template. |
+| `tree.method` | | | not read | Defect list A. `tree.threads` was removed 2026-12-30 under DR-016 (nothing read it; a config that still sets it is ignored without a message). The Snakefile hardcodes `threads: 8` (Snakefile, rule `ml_tree`). The `drt_run` rule uses `threads: 2` and BEAST seed `1{rep}` (same rule). |
 
 ### temporal_signal
 
@@ -217,10 +217,10 @@ The section is optional only by being absent. `cfg.get("temporal_signal", {})` (
 | `min_r_squared` | float | 0.10 | any | `gates.py`, `temporal()` (its `fallbacks` argument) |
 | `min_span_years` | float | 5.0 | any | `gates.py`, `temporal()` (its `fallbacks` argument) |
 | `permutations` | int | 1000 | any | `gates.py`, `temporal()` (its `fallbacks` argument) |
-| `on_fail` | string | `stop` | stop, warn, or absent. An explicit `on_fail: null` passes validation (`config.py`, `_finish()`) but is a gate bypass: Snakefile:169 uses `.get("on_fail", "stop")`, which returns `None` for an explicit null, and the filter at :170-171 then treats a failing locus as passing, with no warning. Only an absent key gives `stop`. | `config.py`, `_finish()`; Snakefile:169 |
+| `on_fail` | string | `stop` | stop, warn, or absent. An explicit `on_fail: null` passes validation (`config.py`, `_finish()`) but is a gate bypass: `targets.py`, `select_targets()` (called from `final_targets` in the Snakefile) reads `.get("on_fail", "stop")`, which returns `None` for an explicit null, and the filter there then treats a failing locus as passing, with no warning. Only an absent key gives `stop`. | `config.py`, `_finish()`; `targets.py`, `select_targets()` |
 | `max_concentration`, `on_weak` | | | not read | Defect list A. `max_concentration` is unread, but `temporal.py` hardcodes 0.75 (`temporal.py`, `_CONCENTRATION_WEAK_ABOVE`, `assess()`): a concentration above 0.75 adds a note and downgrades the verdict from pass to weak, whatever the config says. | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.**
 
-`on_fail: warn` sends a dataset with no demonstrated clock signal to BEAST. The filter is at Snakefile:170-171; the warning is in `config.py`, `_finish()`. Snakefile:174-180 is the message printed when the gate blocks (the `stop` case).
+`on_fail: warn` sends a dataset with no demonstrated clock signal to BEAST. The filter is in `targets.py`, `select_targets()`; the warning is in `config.py`, `_finish()`. `targets.py`, `blocked_warning()` is the message printed when the gate blocks (the `stop` case), logged by `final_targets` in the Snakefile.
 
 ### beast
 
@@ -231,35 +231,35 @@ The section is optional only by being absent. `cfg.get("temporal_signal", {})` (
 | `beast.clock_model` | string | no | `relaxed_lognormal` | `strict` or `relaxed_lognormal`. Any other string is a config error from `validate()` (so `wildphylo config validate` and every step that loads the config stop), and `clock_blocks` in beastxml.py also raises ValueError. | `beast.py`, `_xml()` |
 | `beast.tree_prior` | string | no | `coalescent_constant` | not validated. `coalescent_constant`, `coalescent_skyline`, `birth_death`; anything else raises ValueError (`beastxml.py`, `tree_prior_blocks()`). | `beast.py`, `_xml()`; `beastxml.py`, `tree_prior_blocks()` |
 | `beast.chain_length` | int | no | 100000000 | any | `beast.py`, `_xml()` |
-| `beast.n_chains` | int | no | 1 | any | validate() only (`config.py`, `_finish()`). The number of chains run is the number of `beast.seeds` (Snakefile:473 and following). |
-| `beast.seeds` | list of int | V | none | at least `n_chains`, no duplicates | `config.py`, `_finish()`; `stepargs.py`, `seeds()`; Snakefile:473, :503, :517 |
-| `beast.burnin_fraction` | float | S | gates 0.10; `mcc_tree` has none (KeyError) | fraction | Snakefile:520; `gates.py`, `convergence()`, `trait_signal()`, `drt()` |
+| `beast.n_chains` | int | no | 1 | any | validate() only (`config.py`, `_finish()`). The number of chains run is the number of `beast.seeds` (Snakefile, rule `convergence` and Snakefile, rule `mcc_tree`). |
+| `beast.seeds` | list of int | V | none | at least `n_chains`, no duplicates | `config.py`, `_finish()`; `stepargs.py`, `seeds()`; Snakefile, rule `convergence`, Snakefile, rule `mcc_tree` |
+| `beast.burnin_fraction` | float | S | gates 0.10; `mcc_tree` has none (KeyError) | fraction | Snakefile, rule `mcc_tree`; `gates.py`, `convergence()`, `trait_signal()`, `drt()` |
 | `beast.min_ess` | int | no | 200 | any. Precedence is `order = (args.min_ess, config_min_ess) if args.build_dir else (config_min_ess, args.min_ess)` (`gates.py`, `convergence()`): with `--build-dir` an explicit CLI flag wins over the config, without it the config wins. The help text at `gates.py`, `add_arguments_convergence()` agrees. | `preflight.py`, `check_convergence()`; `gates.py`, `convergence()` |
 | `beast.substitution_model` | string | no | HKY+G4, hardcoded | not read | Defect list A (`beastxml.py` states the key "was ignored") | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.** Removed 2026-12-15 (DR-016).
 
-The `mcc_tree` burn-in is `int(burnin_fraction * 100)` (Snakefile:520), which truncates: 0.29 gives 28, 0.07 gives 7. The gates use the float, so `mcc_tree` can summarise with a different burn-in than the one the gates tested. Use fractions that are exact in whole percent (0.10, 0.25).
+The `mcc_tree` burn-in is `int(burnin_fraction * 100)` (Snakefile, rule `mcc_tree`), which truncates: 0.29 gives 28, 0.07 gives 7. The gates use the float, so `mcc_tree` can summarise with a different burn-in than the one the gates tested. Use fractions that are exact in whole percent (0.10, 0.25).
 
 `beast.discrete_trait`. Optional as a whole. Sub-keys are validated only when `enabled` is true (`config.py`, `_finish()`).
 
 | Key | Type | Default | Accepted | Read by |
 |---|---|---|---|---|
-| `enabled` | bool | false | any | Snakefile:133; `beast.py`, `_xml()` |
+| `enabled` | bool | false | any | Snakefile, configuration block (`DTA`); `beast.py`, `_xml()` |
 | `trait` | string | `host_group` in `config.py`, `_finish()` and `layout.py`, `from_config()`, but `host` in `beast.py`, `_discrete_trait()` and `auspice.py`, `dataset()` | a non-`host_group` value warns | See defect below |
 | `symmetric` | bool | true | any | `beast.py`, `_discrete_trait()`; `config.py`, `_finish()` |
 | `bssvs` | bool | true | any | `beast.py`, `_discrete_trait()` |
 | `poisson_lambda` | number | none | any | `beast.py`, `_discrete_trait()`. Absent from the template. |
-| `signal_gate` | bool | true | any. `signal_gate: null` turns the gate off silently: `config.py`, `_finish()` warns only on `is False`, while Snakefile:134 treats any falsy value as off. | Snakefile:134; `config.py`, `_finish()` |
+| `signal_gate` | bool | true | any. `signal_gate: null` turns the gate off silently: `config.py`, `_finish()` warns only on `is False`, while the Snakefile, configuration block (`TRAIT_SIGNAL`) treats any falsy value as off. | Snakefile, configuration block (`TRAIT_SIGNAL`); `config.py`, `_finish()` |
 | `signal_permutations` | int | gate default | int >= 1; below 99 warns | `config.py`, `_finish()`; `gates.py`, `trait_signal()` |
 | `on_no_signal` | string | `stop` | stop, warn, or absent | `config.py`, `_finish()`; `gates.py`, `trait_signal()` |
 
 Defect: `beast.discrete_trait.trait` has two code defaults. A config that sets it is consistent. A config that omits it gets `host_group` in the layout and the validator and `host` in the BEAST XML builder and the Auspice step. The two stages can then disagree on the trait name. The template always sets it (template line 149), which hides the problem.
 
-`beast.date_randomisation`. Required as a whole, not optional: Snakefile:556 hard-indexes `replicates` at parse time regardless of `enabled`, so removing the section is a KeyError.
+`beast.date_randomisation`. Required as a whole, not optional: Snakefile, rule `drt_summary` hard-indexes `replicates` at parse time regardless of `enabled`, so removing the section is a KeyError.
 
 | Key | Type | Default | Accepted | Read by |
 |---|---|---|---|---|
-| `enabled` | bool | false | any | Snakefile:192; `config.py`, `_finish()` |
-| `replicates` | int | none | warns below 10 | Snakefile:556; `gates.py`, `_drt_logs()` |
+| `enabled` | bool | false | any | `targets.py`, `select_targets()`; `config.py`, `_finish()` |
+| `replicates` | int | none | warns below 10 | Snakefile, rule `drt_summary`; `gates.py`, `_drt_logs()` |
 | `on_fail` | string | `stop` | stop, warn, or absent. An explicit null also gives `stop` here (`gates.py`, `drt()`, `or "stop"`), unlike `temporal_signal.on_fail`. | `config.py`, `_finish()`; `gates.py`, `drt()` |
 | `chain_length` | int | not read | see below | |
 
@@ -271,9 +271,9 @@ Two more facts about the test. Replicates use the same date policy as the real c
 
 | Key | Type | Required | Default when absent | Read by |
 |---|---|---|---|---|
-| `subsample.target_tips` | int | S | none | Snakefile:403; `beast.py`, `subsample()` |
-| `subsample.year_bin` | int | S | 5 on the CLI | Snakefile:405; `beast.py`, `subsample()` |
-| `subsample.seed` | int | S | `DEFAULT_SEED` on the CLI | Snakefile:404; `beast.py`, `subsample()` |
+| `subsample.target_tips` | int | S | none | Snakefile, rule `subsample`; `beast.py`, `subsample()` |
+| `subsample.year_bin` | int | S | 5 on the CLI | Snakefile, rule `subsample`; `beast.py`, `subsample()` |
+| `subsample.seed` | int | S | `DEFAULT_SEED` on the CLI | Snakefile, rule `subsample`; `beast.py`, `subsample()` |
 | `subsample.strata` | list | no | not read | Defect list A. The grid is fixed at clade by host group by year bin (`beast.py`, `stratified_sample()`). GLOSSARY.md states the same grid. | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.** Removed 2026-12-15 (DR-016).
 
 Defect, now fixed: the GLOSSARY entry for stratum read "host group x country x year bin", disagreeing with `beast.py`, `stratified_sample()` ("clade x host group x year bin"). GLOSSARY.md now carries the correction, notes that `subsample.strata` is unread, and has entries for the whole-genome locus and reservoir candidate.
@@ -282,7 +282,7 @@ Defect, now fixed: the GLOSSARY entry for stratum read "host group x country x y
 
 | Key | Type | Required | Default when absent | Read by |
 |---|---|---|---|---|
-| `nextstrain.build_name` | string | S | none | Snakefile:90, :184. It names the Auspice dataset (GLOSSARY: dataset name) and never contains a date. |
+| `nextstrain.build_name` | string | S | none | Snakefile, configuration block (`_BUILD_NAME`). It names the Auspice dataset (GLOSSARY: dataset name) and never contains a date. |
 | `nextstrain.title` | string | no | `cfg["id"]` | `auspice.py`, `dataset()` |
 | `nextstrain.maintainer` | string | no | none | `auspice.py`, `dataset()` |
 | `nextstrain.colour_by` | list | no | none | `auspice.py`, `dataset()`, with `color_by` accepted as an alias. The `color_by` alias is undocumented. |
@@ -304,7 +304,7 @@ The defaults for the two `alert_on_*` keys are the fallbacks at `gates.py`, `com
 
 2. The `loci` block is validated by a separate path. Everything from the duplicate-name check through `hosts.vector_policy` and per-locus clock priors sits inside `if loci is not None` and ends with `return _finish(...)` (`config.py`, `validate()`). A single-`locus` config never reaches the `vector_policy` check (the `references.assign_from` check was removed 2026-12-30 under DR-016). Conversely, the `coordinate_reference` checks run only for single-`locus` configs (`config.py`, `validate()`); a `loci` config gets none of them.
 
-3. `segments.*` applies only when `loci` is set and `virus.segmented` is true (`config.py`, `validate()`). With `segmented: false` the settings are ignored in a workflow run. `curate.py`, `_curate()` reads `segments.isolate_key` always, but it has effect only when more than one locus is analysed (`curate.py`, `_curate()`). The Snakefile runs the congruence step only when `CONGRUENCE` holds: segmented, more than one locus, and `congruence_gate` on (Snakefile:124-125), so `collapse_support` and `reassortant_threshold` are not read with `segmented: false`.
+3. `segments.*` applies only when `loci` is set and `virus.segmented` is true (`config.py`, `validate()`). With `segmented: false` the settings are ignored in a workflow run. `curate.py`, `_curate()` reads `segments.isolate_key` always, but it has effect only when more than one locus is analysed (`curate.py`, `_curate()`). The Snakefile runs the congruence step only when `CONGRUENCE` holds: segmented, more than one locus, and `congruence_gate` on (Snakefile, configuration block, `CONGRUENCE`), so `collapse_support` and `reassortant_threshold` are not read with `segmented: false`.
 
 4. `virus.segmented` true with a single `locus` is a warning (`config.py`, `validate()`). With one or two analysed `loci` it is a warning (`config.py`, `validate()`).
 
@@ -316,7 +316,7 @@ The defaults for the two `alert_on_*` keys are the fallbacks at `gates.py`, `com
 
 8. `beast.discrete_trait.*` when `enabled` is false. Every sub-key is unchecked: a wrong `on_no_signal` or `signal_permutations` passes (`config.py`, `_finish()`). The state-count warning also needs a parsable host table (`config.py`, `_finish()`).
 
-9. `beast.date_randomisation.*` when `enabled` is false. Sub-keys are unchecked (`config.py`, `_finish()`), except that the section and `replicates` must still exist for the Snakefile to parse (Snakefile:556).
+9. `beast.date_randomisation.*` when `enabled` is false. Sub-keys are unchecked (`config.py`, `_finish()`), except that the section and `replicates` must still exist for the Snakefile to parse (Snakefile, rule `drt_summary`).
 
 10. `beast.clock_rate_prior` against `beast.clock_rate_source`. A prior with no source is a warning (`config.py`, `_finish()`). A null prior is also a warning (`config.py`, `_finish()`): the prior is then centred on the measured RTT slope, which is the recommended default for a new pathogen. A per-locus prior wins over the global one (`beastxml.py`, `resolve_clock_rate()`).
 
@@ -339,9 +339,9 @@ Each is shown in `config/pathogen/_template.yaml` as a live setting. A user who 
 | `alignment.aligner` | 100 | MAFFT is hardcoded |
 | `alignment.trim` | 102 | |
 | `tree.method` | 108 | IQ-TREE is hardcoded |
-| `tree.threads` | 112 | Removed 2026-12-30 under DR-016. Snakefile:327 sets `threads: 8` |
+| `tree.threads` | 112 | Removed 2026-12-30 under DR-016. Snakefile, rule `ml_tree` sets `threads: 8` |
 | `temporal_signal.max_concentration` | 128 | concentration is computed and reported, never thresholded from config | Removed 2026-12-15 (DR-016).
-| `temporal_signal.on_weak` | 130 | Snakefile:169-171 branches on the verdict and `on_fail` only | Removed 2026-12-15 (DR-016).
+| `temporal_signal.on_weak` | 130 | `targets.py`, `select_targets()` branches on the verdict and `on_fail` only | Removed 2026-12-15 (DR-016).
 | `beast.substitution_model` | 140 | HKY+G4 hardcoded. Highest risk. | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.** Removed 2026-12-15 (DR-016).
 | `subsample.strata` | 174 | grid fixed in `beast.py`, `stratified_sample()`. Highest risk. | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.** Removed 2026-12-15 (DR-016).
 | `segments.exclude_reassortants_from_dta` | 73 | in a commented block. Highest risk. |
@@ -362,9 +362,9 @@ Keys read only by validate() and by nothing downstream:
 | `hosts.min_group_size`, `hosts.dta_other` (pipeline-wise) | Not validate()-only: `preflight.py`, `check_trait_states()` is called from `beast.py`, `_xml()`; `dta_other` also feeds validate()'s printed state count (`config.py`, `_finish()`) and the pooling in `beast xml` and `gates trait-signal` |
 | `segments.concatenate` (values `never`, `if_congruent`) | `config.py`, `validate()` | **Removed 2026-12-15 (DR-016, #14): never implemented, deleted from the template and shipped configs.**
 
-The coordinate-reference warning (`config.py`, `validate()`) says annotation positions "will fall back to alignment columns" when the accession is unset. No config read implements either branch. The auspice rule passes no `--reference` (Snakefile:567-585), so `pick_coordinate_reference` (`auspice.py`, `pick_coordinate_reference()`) picks the least-gapped sequence of the alignment. `coordinate_reference.accession` is never used to choose it, so setting it changes nothing, and annotation uses an arbitrary alignment member, not alignment columns. The warning is misleading in both directions. Fixed 2026-12-30 (wildphylo#15, home#582): `pick_coordinate_reference` takes the configured accession when it is in the alignment, and the warning now says the least-gapped sequence is used when the key is unset. The auspice rule still passes no `--reference`; `auspice entropy` reads the accession from `--config`.
+The coordinate-reference warning (`config.py`, `validate()`) says annotation positions "will fall back to alignment columns" when the accession is unset. No config read implements either branch. The auspice rule passes no `--reference` (Snakefile, rule `auspice`), so `pick_coordinate_reference` (`auspice.py`, `pick_coordinate_reference()`) picks the least-gapped sequence of the alignment. `coordinate_reference.accession` is never used to choose it, so setting it changes nothing, and annotation uses an arbitrary alignment member, not alignment columns. The warning is misleading in both directions. Fixed 2026-12-30 (wildphylo#15, home#582): `pick_coordinate_reference` takes the configured accession when it is in the alignment, and the warning now says the least-gapped sequence is used when the key is unset. The auspice rule still passes no `--reference`; `auspice entropy` reads the accession from `--config`.
 
-`locus_opt` (Snakefile:137-148) is a helper that falls back from a locus key to `dates` then `beast`. It is defined and never called (grep of the Snakefile). Per-locus fallback is done in Python (`beast.py`, `_xml()`, `beastxml.py`, `resolve_clock_rate()`) instead.
+`locus_opt` (Snakefile, function `locus_opt`) is a helper that falls back from a locus key to `dates` then `beast`. It is defined and never called (grep of the Snakefile). Per-locus fallback is done in Python (`beast.py`, `_xml()`, `beastxml.py`, `resolve_clock_rate()`) instead.
 
 ## Defect list B: keys the code reads that the template never mentions
 
@@ -372,7 +372,7 @@ A config built from the template cannot express these, and the template cannot b
 
 | Key | Reader |
 |---|---|
-| `virus.segmented` | `config.py`, `validate()`; Snakefile:123 |
+| `virus.segmented` | `config.py`, `validate()`; Snakefile, configuration block (`SEGMENTED`) |
 | `virus.reassortment_expected` | Removed 2026-12-30 (DR-016, home#586); never read since 2026-12-16 (check removed) |
 | `virus.expected_rate_range` | `preflight.py`, `check_clock_prior()` |
 | `loci` (the whole list form) and `analyse`, `segment`, per-locus `aliases`, `clock_rate_prior`, `clock_rate_source`, `imprecise_date_policy` | `config.py`, `validate()`; `curate.py`, `extract_locus()`; `beastxml.py`, `resolve_clock_rate()` |
@@ -380,11 +380,11 @@ A config built from the template cannot express these, and the template cannot b
 | `hosts.dta_other` | `config.py`, `_finish()`; `beast.py`, `_discrete_trait()`; `gates.py`, `trait_signal()`; `preflight.py`, `check_trait_states()` (called from `beast.py`, `_xml()`) |
 | `hosts.vector_policy` | `config.py`, `validate()` |
 | `references.assign_from` | Removed 2026-12-30 under DR-016; the check at `config.py`, `validate()` is gone |
-| `tree.binary`, `tree.extra_args` | Snakefile:107, :324 |
+| `tree.binary`, `tree.extra_args` | Snakefile, configuration block (`IQTREE`), Snakefile, rule `ml_tree` |
 | `beast.discrete_trait.poisson_lambda` | `beast.py`, `_discrete_trait()` |
 | `nextstrain.build_url`, `nextstrain.description`, `nextstrain.color_by` | `auspice.py`, `dataset()` |
 | `nextstrain.update.min_new_accessions`, `max_new_accessions` | `publish.py`, `decide()`; `preflight.py`, `check_fetch()` |
-| `accept_unreviewed`, `build_date` (Snakemake-level) | Snakefile:267, :55 |
+| `accept_unreviewed`, `build_date` (Snakemake-level) | Snakefile, rule `review_gate`, Snakefile, configuration block (`BUILD`) |
 
 Only the shipped configs use some of them (`btv.yaml` lines 20, 168, 178, 199; `cdv-smoke.yaml` lines 4, 58, 64, cited from the audit and not re-read here). `nextstrain.colour_by` is read, so it is not unread. Its alias `color_by` is the undocumented one.
 
@@ -423,7 +423,7 @@ Mechanics. `validate()` returns `(errors, warnings)`, both lists of strings (`co
 
 1. A clock prior copied from another virus. validate() checks only that the rate lies in [1e-9, 1e-1] and warns if no `clock_rate_source` is set, so it passes validation. It does not pass the build silently: `beast.py`, `_xml()` calls `check_clock_prior` before writing the XML, and `preflight.py`, `check_clock_prior()` raises an error and refuses to write the XML when the prior is more than 10 times or less than 0.1 times the measured root-to-tip slope. Between 3x and 10x it warns (`preflight.py`, `check_clock_prior()`). The remaining gap is a wrong prior within 3x of the slope, and the `virus.expected_rate_range` check, which runs only when that key is set and the prior is non-null (`preflight.py`, `check_clock_prior()`).
 2. A host table whose specific patterns are shadowed by general ones. `audit_host_table` reports this as a warning (`config.py`, `_finish()`). A run is not stopped by it, and hosts matched by the general rule are assigned the wrong host group.
-3. A capped fetch published as an analysis. `fetch.max_records` yields a warning only (`config.py`, `validate()`). It is flagged, not refused. `publish.py`, `load_configs()` skips any config with a truthy `fetch.max_records` in the scheduled rebuild (not when an explicit `only` id is given). `fetch.py`, `_download()` logs the cap and skips the comparison with the previous build. `provenance.json` records `config_warnings` (Snakefile:626), which include the max_records warning.
+3. A capped fetch published as an analysis. `fetch.max_records` yields a warning only (`config.py`, `validate()`). It is flagged, not refused. `publish.py`, `load_configs()` skips any config with a truthy `fetch.max_records` in the scheduled rebuild (not when an explicit `only` id is given). `fetch.py`, `_download()` logs the cap and skips the comparison with the previous build. `provenance.json` records `config_warnings` (Snakefile, rule `provenance`), which include the max_records warning.
 4. An empty `hosts.wild_groups`, which is what the template ships. It means empty: no host group counts as wildlife and the wild-first prioritisation does nothing. validate() warns (`config.py`, `validate()`); an absent key is a usage error in `beast.py`, `subsample()` (DR-015).
 5. A mistyped `exclude.vaccine_patterns_file`. No vaccine strain is excluded (`curate.py`, `load_vaccine_patterns()`).
 6. An edited unread key. Changing `substitution_model`, `strata`, `lab_passaged`, `exclude_reassortants_from_dta` or `max_concentration` changes nothing and warns of nothing.
@@ -431,9 +431,9 @@ Mechanics. `validate()` returns `(errors, warnings)`, both lists of strings (`co
 8. A `dta_states` mapping that collapses distinct hosts, or an unset one that leaves one state per group. The first is a modelling choice validation cannot judge; the second is warned (`config.py`, `_finish()`).
 9. A trait name omitted from a config with the trait enabled. Stages disagree on `host` and `host_group` (see the defect under `beast.discrete_trait`).
 10. A DRT chain length believed to be short. It is not applied (see the defect under `beast.date_randomisation`).
-11. `temporal_signal.on_fail: null`. Passes validation and lets a failing locus go on to BEAST with no warning (Snakefile:169-171). A gate bypass.
+11. `temporal_signal.on_fail: null`. Passes validation and lets a failing locus go on to BEAST with no warning (`targets.py`, `select_targets()`). A gate bypass.
 12. `hosts.vector_policy`. Validated, then ignored. (`references.assign_from` was removed 2026-12-30 under DR-016, and `imprecise_date_policy: exclude` is refused since DR-022.)
-13. A `burnin_fraction` that is not a whole percent (0.29 gives 28 in `mcc_tree`, Snakefile:520).
+13. A `burnin_fraction` that is not a whole percent (0.29 gives 28 in `mcc_tree`, Snakefile, rule `mcc_tree`).
 14. Null sections. `hosts.wild_groups: null` and `temporal_signal: null` were crashes in validate(); both are now reported as errors. A 3-element `coordinate_reference.cds` is silently ignored (`config.py`, `validate()`). `dates.max_year: 0` is unset to validate() (`config.py`, `validate()` uses `or`) but 0 to curate (`curate.py`, `_curate()`, `dates.py`, `parse_collection_date()` tests `is None`).
 
 ## Worked minimal config
@@ -486,7 +486,7 @@ What each key does:
 | `hosts.table` | Maps host strings to host groups. Without wild groups set, the CDV carnivore fallback applies to subsampling. |
 | `tree.model` | The IQ-TREE `-m` argument. `MFP` is model selection. |
 | `beast.seeds` and `n_chains` | One BEAST chain per seed. Two seeds is the smallest set that lets the convergence gate compare chains. |
-| `beast.burnin_fraction` | Needed by the `mcc_tree` rule; absent, the dry run passes, the gates use 0.10, and `mcc_tree` fails after the chains have run. Truncated to whole percent (Snakefile:520). |
+| `beast.burnin_fraction` | Needed by the `mcc_tree` rule; absent, the dry run passes, the gates use 0.10, and `mcc_tree` fails after the chains have run. Truncated to whole percent (Snakefile, rule `mcc_tree`). |
 | `beast.date_randomisation.replicates` | The section and this key are needed to parse the Snakefile even with the test disabled. Set `enabled: true` to run it. |
 | `alignment.mafft_args` | The MAFFT arguments. |
 | `subsample.*` | Target tips, year bin width and seed for the stratified subset sent to BEAST. |
