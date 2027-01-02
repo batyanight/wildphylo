@@ -3,7 +3,7 @@
 Where the work stands, for a session picking wildphylo up cold. The nightly
 ticket run reads this file as part of the project's list of work.
 
-Last updated: 2026-12-31
+Last updated: 2027-01-01, 10:38 PM
 
 ## How to start
 
@@ -66,8 +66,8 @@ split left to compare reads `unknown` (DR-024). The changelog's "Config" and
   that are no longer true. Correct them in the same pull request. Since #64 the
   two specs cite Python code by name (the prose check refuses a `file.py:N`
   citation in them), and `tests/test_spec_config_key_tables.py` checks the key
-  tables of `docs/SPEC-config.md`. The `Snakefile:N` citations in
-  `docs/SPEC-config.md` are still line numbers.
+  tables of `docs/SPEC-config.md`. The `Snakefile` citations in
+  `docs/SPEC-config.md` name the rule (#68).
 - `docs/DECISIONS.md` and `docs/SPEC-eeev.md` are exempt from the prose check's
   em-dash rule. A test pins that list; it should only shrink.
 
